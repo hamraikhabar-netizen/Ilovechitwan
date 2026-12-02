@@ -34,17 +34,20 @@ IMAGE_DIR = Path("news_images")
 IMAGE_DIR.mkdir(exist_ok=True)
 
 NEPALI_BOLD = [
+    "fonts/Mukta-Bold.ttf",
     "fonts/NotoSansDevanagari-Bold.ttf",
     "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf",
     "/usr/share/fonts/truetype/lohit-devanagari/Lohit-Devanagari.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
 ]
 NEPALI_REG = [
+    "fonts/Mukta-SemiBold.ttf",
     "fonts/NotoSansDevanagari-Regular.ttf",
     "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf",
 ] + NEPALI_BOLD
 ENGLISH_BOLD = ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"]
-HEADLINE_FONT = ["fonts/TiroDevanagariHindi-Regular.ttf"] + NEPALI_BOLD
+HEADLINE_STROKE = 0   # headline lai bold banaune (0 = normal, 3 = aru bold)
+HEADLINE_FONT = ["fonts/Mukta-ExtraBold.ttf"] + NEPALI_BOLD
 
 _font_cache = {}
 
@@ -248,7 +251,8 @@ def draw_headline(canvas, title):
         if not txt:
             continue
         d.text((W // 2 + 3, y + 4), txt, font=f, fill=(0, 0, 0), anchor="mm")
-        d.text((W // 2, y), txt, font=f, fill=col, anchor="mm")
+        d.text((W // 2, y), txt, font=f, fill=col, anchor="mm",
+               stroke_width=HEADLINE_STROKE, stroke_fill=col)
 
 
 def draw_facebook_icon(d, cx, cy, r=27):
