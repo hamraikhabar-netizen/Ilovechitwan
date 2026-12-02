@@ -257,7 +257,8 @@ def draw_headline(canvas, title):
 
 def draw_facebook_icon(d, cx, cy, r=27):
     d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(24, 119, 242))
-    d.text((cx + 5, cy + 9), "f", font=font(ENGLISH_BOLD, 46), fill=WHITE, anchor="mm")
+    # "f" letter: thick white shape drawn with text, bottom-right aligned
+    d.text((cx + 6, cy + r - 2), "f", font=font(ENGLISH_BOLD, 46), fill=WHITE, anchor="ms")
 
 
 def draw_footer(canvas):
@@ -273,32 +274,43 @@ def draw_footer(canvas):
     d = ImageDraw.Draw(canvas)
     d.line((0, FOOTER_Y + 1, W, FOOTER_Y + 1), fill=(255, 120, 110), width=2)
 
-    cy = FOOTER_Y + (H - FOOTER_Y) // 2 + 2
-    div1, div2 = 335, 625
+    mid_y = FOOTER_Y + (H - FOOTER_Y) // 2 + 2     # centre line of the footer
+    baseline = mid_y + 12                          # ONE common baseline for all 3 texts
 
-    # dividers
+    # three equal columns
+    col = W // 3
+    div1, div2 = col, col * 2
+    centers = (col // 2, col + col // 2, 2 * col + col // 2)
+
     for x in (div1, div2):
-        d.line((x, FOOTER_Y + 22, x, H - 22), fill=WHITE, width=3)
+        d.line((x, FOOTER_Y + 24, x, H - 24), fill=WHITE, width=3)
 
-    # left text
-    f_left = font(NEPALI_BOLD, 33)
-    d.text((div1 // 2, cy), FOOTER_LEFT, font=f_left, fill=WHITE, anchor="mm")
-
-    # middle: facebook icon + page name
-    f_mid = font(ENGLISH_BOLD, 28)
-    tw = text_w(d, FOOTER_MID, f_mid)
-    total = 54 + 14 + tw
-    start = (div1 + div2) // 2 - total // 2
-    draw_facebook_icon(d, start + 27, cy)
-    d.text((start + 54 + 14, cy), FOOTER_MID, font=f_mid, fill=WHITE, anchor="lm")
-
-    # right text (regular weight, auto-shrink)
-    area_w = W - div2 - 30
-    for size in range(30, 18, -1):
+    # one common font size for left + right text (shrinks only if needed)
+    max_w = col - 50
+    size = 34
+    while size > 20:
+        f_left = font(NEPALI_BOLD, size)
         f_right = font(NEPALI_REG, size)
-        if text_w(d, FOOTER_RIGHT, f_right) <= area_w:
+        if (text_w(d, FOOTER_LEFT, f_left) <= max_w
+                and text_w(d, FOOTER_RIGHT, f_right) <= max_w):
             break
-    d.text(((div2 + W) // 2, cy), FOOTER_RIGHT, font=f_right, fill=WHITE, anchor="mm")
+        size -= 1
+
+    # LEFT
+    d.text((centers[0], baseline), FOOTER_LEFT, font=f_left, fill=WHITE, anchor="ms")
+
+    # MIDDLE: facebook icon + page name (same font family as the rest)
+    f_mid = font(NEPALI_BOLD, size + 2)
+    r = 27
+    gap = 14
+    tw = text_w(d, FOOTER_MID, f_mid)
+    total = 2 * r + gap + tw
+    start = centers[1] - total // 2
+    draw_facebook_icon(d, start + r, mid_y, r)
+    d.text((start + 2 * r + gap, baseline), FOOTER_MID, font=f_mid, fill=WHITE, anchor="ls")
+
+    # RIGHT
+    d.text((centers[2], baseline), FOOTER_RIGHT, font=f_right, fill=WHITE, anchor="ms")
 
 
 # =====================================
