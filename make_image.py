@@ -44,6 +44,7 @@ NEPALI_REG = [
     "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf",
 ] + NEPALI_BOLD
 ENGLISH_BOLD = ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"]
+GANESH = ["fonts/Ganesha.otf"] + NEPALI_BOLD
 
 _font_cache = {}
 
@@ -212,13 +213,13 @@ def split_two_lines(draw, title):
 
     if len(words) < 2:
         for size in range(96, 40, -2):
-            f = font(NEPALI_BOLD, size)
+            f = font(GANESH, size)
             if text_w(draw, title, f) <= max_w:
                 return title, "", f
-        return title, "", font(NEPALI_BOLD, 40)
+        return title, "", font(GANESH, 40)
 
     for size in range(96, 36, -2):
-        f = font(NEPALI_BOLD, size)
+        f = font(GANESH, size)
         best, best_score = None, float("inf")
         for i in range(1, len(words)):
             a, b = " ".join(words[:i]), " ".join(words[i:])
@@ -230,7 +231,7 @@ def split_two_lines(draw, title):
         if best:
             return best
 
-    f = font(NEPALI_BOLD, 36)
+    f = font(GANESH, 36)
     return " ".join(words[:-1]), words[-1], f
 
 
