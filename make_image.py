@@ -71,9 +71,6 @@ def font(paths, size):
 
 MONTHS = ["बैशाख", "जेठ", "असार", "साउन", "भदौ", "असोज",
           "कात्तिक", "मंसिर", "पुष", "माघ", "फागुन", "चैत"]
-# Python weekday(): Monday = 0
-WEEKDAYS = ["सोमबार", "मंगलबार", "बुधबार", "बिहीबार",
-            "शुक्रबार", "शनिबार", "आइतबार"]
 DIGITS = "०१२३४५६७८९"
 
 
@@ -85,7 +82,7 @@ def nepali_date():
     try:
         import nepali_datetime
         t = nepali_datetime.date.today()
-        return f"{nep_num(t.day)} {MONTHS[t.month - 1]} {nep_num(t.year)}, {WEEKDAYS[t.weekday()]}"
+        return f"{nep_num(t.day)} {MONTHS[t.month - 1]} {nep_num(t.year)}"
     except Exception as exc:
         print("DATE ERROR:", exc)
         return ""
