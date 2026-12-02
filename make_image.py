@@ -1,24 +1,32 @@
-
 import json
 import os
 import re
 import urllib.request
-from pathlib import Path
 from io import BytesIO
+from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 # =====================================
-# CANVAS SETTINGS
+# SETTINGS  (square card, like the sample)
 # =====================================
 
-WIDTH, HEIGHT = 1080, 1350
-PHOTO_HEIGHT = 760
+W, H = 1080, 1080
+PHOTO_H = 735            # photo height (panel curve covers the bottom part)
+PANEL_EDGE_Y = 690       # panel top at left/right edges
+PANEL_SAG = 32           # how much the centre of the panel curves down
+FOOTER_Y = 982           # red footer starts here
 
-BG = (10, 21, 48)
-RED = (208, 20, 60)
-YELLOW = (255, 212, 0)
+NAVY_TOP = (6, 14, 44)
+NAVY_BOTTOM = (10, 26, 72)
+RED = (214, 18, 24)
+RED_DARK = (170, 10, 16)
+YELLOW = (255, 221, 0)
 WHITE = (255, 255, 255)
+
+FOOTER_LEFT = "पूरा समाचार कमेन्टमा"
+FOOTER_MID = "ilovechitwan"
+FOOTER_RIGHT = "सधै समाचार, सत्य समाचार"
 
 NEWS_FILE = Path("news.json")
 STATE_FILE = Path("published_news.json")
@@ -26,584 +34,335 @@ IMAGE_DIR = Path("news_images")
 IMAGE_DIR.mkdir(exist_ok=True)
 
 NEPALI_BOLD = [
+    "fonts/NotoSansDevanagari-Bold.ttf",
     "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf",
+    "/usr/share/fonts/truetype/lohit-devanagari/Lohit-Devanagari.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
 ]
+NEPALI_REG = [
+    "fonts/NotoSansDevanagari-Regular.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf",
+] + NEPALI_BOLD
+ENGLISH_BOLD = ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"]
 
-ENGLISH_BOLD = [
-    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-]
+_font_cache = {}
 
 
 def font(paths, size):
-    for path in paths:
-        if os.path.exists(path):
-            return ImageFont.truetype(
-                path,
-                size,
-                layout_engine=ImageFont.Layout.RAQM
-            )
-    return ImageFont.load_default()
+    key = (tuple(paths), size)
+    if key in _font_cache:
+        return _font_cache[key]
+    for p in paths:
+        if os.path.exists(p):
+            try:
+                f = ImageFont.truetype(p, size, layout_engine=ImageFont.Layout.RAQM)
+            except Exception:
+                f = ImageFont.truetype(p, size)
+            _font_cache[key] = f
+            return f
+    f = ImageFont.load_default()
+    _font_cache[key] = f
+    return f
 
 
 # =====================================
-# NEPALI DATE
+# NEPALI DATE  ->  "८ मंसिर २०८३, मंगलबार"
 # =====================================
+
+MONTHS = ["बैशाख", "जेठ", "असार", "साउन", "भदौ", "असोज",
+          "कात्तिक", "मंसिर", "पुष", "माघ", "फागुन", "चैत"]
+# Python weekday(): Monday = 0
+WEEKDAYS = ["सोमबार", "मंगलबार", "बुधबार", "बिहीबार",
+            "शुक्रबार", "शनिबार", "आइतबार"]
+DIGITS = "०१२३४५६७८९"
+
+
+def nep_num(v):
+    return "".join(DIGITS[int(c)] if c.isdigit() else c for c in str(v))
+
 
 def nepali_date():
     try:
         import nepali_datetime
-
-        today = nepali_datetime.date.today()
-
-        months = [
-            "बैशाख", "जेठ", "असार", "साउन",
-            "भदौ", "असोज", "कात्तिक", "मंसिर",
-            "पुष", "माघ", "फागुन", "चैत"
-        ]
-
-        digits = "०१२३४५६७८९"
-
-        def nepali_num(value):
-            return "".join(
-                digits[int(c)] if c.isdigit() else c
-                for c in str(value)
-            )
-
-        return (
-            f"{nepali_num(today.day)} "
-            f"{months[today.month - 1]} "
-            f"{nepali_num(today.year)}"
-        )
-
+        t = nepali_datetime.date.today()
+        return f"{nep_num(t.day)} {MONTHS[t.month - 1]} {nep_num(t.year)}, {WEEKDAYS[t.weekday()]}"
     except Exception as exc:
         print("DATE ERROR:", exc)
         return ""
 
 
 # =====================================
-# DOWNLOAD NEWS PHOTO
+# PHOTO
 # =====================================
 
 def download_photo(url):
-
     if not url:
         return None
-
     try:
-        request = urllib.request.Request(
-            url,
-            headers={"User-Agent": "Mozilla/5.0"}
-        )
-
-        with urllib.request.urlopen(request, timeout=25) as response:
-            raw = response.read()
-
-        image = Image.open(BytesIO(raw))
-        image.load()
-
-        return ImageOps.exif_transpose(image).convert("RGB")
-
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=25) as r:
+            raw = r.read()
+        img = Image.open(BytesIO(raw))
+        img.load()
+        return ImageOps.exif_transpose(img).convert("RGB")
     except Exception as exc:
         print("PHOTO ERROR:", exc)
         return None
 
 
-def fit_photo(image):
-
-    if image is None:
-        image = Image.new(
-            "RGB",
-            (WIDTH, PHOTO_HEIGHT),
-            (50, 50, 50)
-        )
-
-    return ImageOps.fit(
-        image,
-        (WIDTH, PHOTO_HEIGHT),
-        method=Image.Resampling.LANCZOS,
-        centering=(0.5, 0.38)
-    )
+def fit_photo(img):
+    if img is None:
+        img = Image.new("RGB", (W, PHOTO_H), (50, 50, 50))
+    return ImageOps.fit(img, (W, PHOTO_H),
+                        method=Image.Resampling.LANCZOS,
+                        centering=(0.5, 0.30))   # keep faces visible
 
 
 # =====================================
-# TEXT UTILITIES
+# HELPERS
 # =====================================
 
-def text_width(draw, text, fnt):
-
-    bbox = draw.textbbox(
-        (0, 0),
-        text,
-        font=fnt
-    )
-
-    return bbox[2] - bbox[0]
+def text_w(draw, text, fnt):
+    b = draw.textbbox((0, 0), text, font=fnt)
+    return b[2] - b[0]
 
 
-def split_news_title(title):
-    """
-    Colon वा dash पछाडिको नामलाई
-    subtitle बनाउने।
-    """
-
-    title = title.strip()
-
-    parts = re.split(
-        r"\s*[:：–—]\s*",
-        title,
-        maxsplit=1
-    )
-
-    if len(parts) == 2 and parts[1].strip():
-        return parts[0].strip(), parts[1].strip()
-
-    return title, ""
+def vgradient(size, top, bottom):
+    w, h = size
+    base = Image.new("RGB", size, top)
+    d = ImageDraw.Draw(base)
+    for y in range(h):
+        t = y / max(h - 1, 1)
+        d.line([(0, y), (w, y)],
+               fill=tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3)))
+    return base
 
 
-def split_headline(draw, title):
-
-    words = title.split()
-
-    if len(words) < 2:
-        return title, ""
-
-    # First line 54px, second line 88px
-    for first_size in range(54, 39, -2):
-
-        first_font = font(
-            NEPALI_BOLD,
-            first_size
-        )
-
-        for second_size in range(90, 57, -2):
-
-            second_font = font(
-                NEPALI_BOLD,
-                second_size
-            )
-
-            best = None
-            best_score = float("inf")
-
-            for i in range(1, len(words)):
-
-                first = " ".join(words[:i])
-                second = " ".join(words[i:])
-
-                w1 = text_width(draw, first, first_font)
-                w2 = text_width(draw, second, second_font)
-
-                if w1 <= 1000 and w2 <= 1000:
-
-                    # Prefer balanced visual widths
-                    score = abs(w1 - w2)
-
-                    if score < best_score:
-                        best_score = score
-                        best = (
-                            first,
-                            second,
-                            first_font,
-                            second_font
-                        )
-
-            if best:
-                return best
-
-    # Fallback for unusually long headlines
-    first = " ".join(words[:-1])
-    second = words[-1]
-
-    return (
-        first,
-        second,
-        font(NEPALI_BOLD, 40),
-        font(NEPALI_BOLD, 58)
-    )
+def curve_points(step=6):
+    """Panel top edge: higher at the sides, lower in the centre."""
+    pts = []
+    for x in range(0, W + step, step):
+        x = min(x, W)
+        k = 1 - ((x - W / 2) / (W / 2)) ** 2
+        pts.append((x, PANEL_EDGE_Y + PANEL_SAG * k))
+    return pts
 
 
 # =====================================
-# DATE BADGE
+# DRAW PARTS
 # =====================================
 
-def draw_date(draw):
+def draw_panel(canvas):
+    pts = curve_points()
+    mask = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(mask).polygon(pts + [(W, H), (0, H)], fill=255)
+    canvas.paste(vgradient((W, H), NAVY_TOP, NAVY_BOTTOM), (0, 0), mask)
 
+    # glowing red line on the curve
+    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(glow).line(pts, fill=(255, 40, 40, 255), width=16, joint="curve")
+    glow = glow.filter(ImageFilter.GaussianBlur(9))
+    canvas.alpha_composite(glow)
+
+    d = ImageDraw.Draw(canvas)
+    d.line(pts, fill=RED, width=6, joint="curve")
+
+    # soft white-hot highlight in the centre of the line
+    hl = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    cy = PANEL_EDGE_Y + PANEL_SAG
+    ImageDraw.Draw(hl).ellipse((W // 2 - 140, cy - 4, W // 2 + 140, cy + 4),
+                               fill=(255, 190, 170, 200))
+    canvas.alpha_composite(hl.filter(ImageFilter.GaussianBlur(5)))
+
+
+def draw_calendar_icon(d, x, y, s=34):
+    """Small calendar icon, top-left corner at (x, y)."""
+    d.rounded_rectangle((x, y + 4, x + s, y + s), radius=5, outline=WHITE, width=3)
+    d.rectangle((x, y + 4, x + s, y + 13), fill=WHITE)
+    d.line((x + 9, y, x + 9, y + 8), fill=WHITE, width=3)
+    d.line((x + s - 9, y, x + s - 9, y + 8), fill=WHITE, width=3)
+    for r in range(2):
+        for c in range(3):
+            cx = x + 7 + c * 9
+            cy = y + 18 + r * 8
+            d.rectangle((cx, cy, cx + 4, cy + 4), fill=WHITE)
+
+
+def draw_date(canvas):
     date = nepali_date()
-
     if not date:
         return
+    d = ImageDraw.Draw(canvas)
+    f = font(NEPALI_BOLD, 30)
 
-    date_font = font(
-        NEPALI_BOLD,
-        34
-    )
+    tw = text_w(d, date, f)
+    pad_l, icon, gap, pad_r = 20, 34, 18, 26
+    bw = pad_l + icon + gap + tw + pad_r
+    bx, by, bh = 22, 26, 58
 
-    bx = 760
-    by = 40
-    bw = 285
-    bh = 60
-
-    draw.rounded_rectangle(
-        (bx, by, bx + bw, by + bh),
-        radius=8,
-        fill=RED
-    )
-
-    draw.text(
-        (
-            bx + bw // 2,
-            by + bh // 2
-        ),
-        date,
-        font=date_font,
-        fill=WHITE,
-        anchor="mm"
-    )
+    # pill with a lighter border (like the sample)
+    d.rounded_rectangle((bx, by, bx + bw, by + bh), radius=bh // 2,
+                        fill=(200, 12, 20), outline=(255, 90, 90), width=2)
+    draw_calendar_icon(d, bx + pad_l, by + (bh - icon) // 2 - 1, icon)
+    d.text((bx + pad_l + icon + gap, by + bh // 2 + 1), date,
+           font=f, fill=WHITE, anchor="lm")
 
 
-# =====================================
-# HEADLINE SECTION
-# =====================================
+def split_two_lines(draw, title):
+    """Largest font size where the title fits on two balanced lines."""
+    words = title.split()
+    max_w = 985
 
-def draw_headline(draw, title):
+    if len(words) < 2:
+        for size in range(96, 40, -2):
+            f = font(NEPALI_BOLD, size)
+            if text_w(draw, title, f) <= max_w:
+                return title, "", f
+        return title, "", font(NEPALI_BOLD, 40)
 
-    first, second, font1, font2 = split_headline(
-        draw,
-        title
-    )
+    for size in range(96, 36, -2):
+        f = font(NEPALI_BOLD, size)
+        best, best_score = None, float("inf")
+        for i in range(1, len(words)):
+            a, b = " ".join(words[:i]), " ".join(words[i:])
+            wa, wb = text_w(draw, a, f), text_w(draw, b, f)
+            if wa <= max_w and wb <= max_w:
+                score = abs(wa - wb)
+                if score < best_score:
+                    best, best_score = (a, b, f), score
+        if best:
+            return best
 
-    # LINE 1 - WHITE
-    draw.text(
-        (WIDTH // 2, 850),
-        first,
-        font=font1,
-        fill=WHITE,
-        anchor="mm"
-    )
-
-    # LINE 2 - LARGE YELLOW
-    if second:
-
-        draw.text(
-            (WIDTH // 2, 950),
-            second,
-            font=font2,
-            fill=YELLOW,
-            anchor="mm"
-        )
-
-    return 1 if second else 0
+    f = font(NEPALI_BOLD, 36)
+    return " ".join(words[:-1]), words[-1], f
 
 
-# =====================================
-# RED DIVIDER
-# =====================================
+def draw_headline(canvas, title):
+    d = ImageDraw.Draw(canvas)
+    first, second, f = split_two_lines(d, title)
 
-def draw_divider(draw):
+    y1, y2 = 800, 898
+    if not second:
+        y1 = 850
 
-    draw.rounded_rectangle(
-        (480, 1011, 600, 1019),
-        radius=5,
-        fill=RED
-    )
+    # soft shadow for readability
+    for (txt, y, col) in ((first, y1, WHITE), (second, y2, YELLOW)):
+        if not txt:
+            continue
+        d.text((W // 2 + 3, y + 4), txt, font=f, fill=(0, 0, 0), anchor="mm")
+        d.text((W // 2, y), txt, font=f, fill=col, anchor="mm")
 
 
-# =====================================
-# SUBTITLE / PERSON NAME
-# =====================================
+def draw_facebook_icon(d, cx, cy, r=27):
+    d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(24, 119, 242))
+    d.text((cx + 5, cy + 9), "f", font=font(ENGLISH_BOLD, 46), fill=WHITE, anchor="mm")
 
-def draw_subtitle(draw, subtitle):
 
-    if not subtitle:
-        return
+def draw_footer(canvas):
+    # red footer bar with gradient
+    bar = vgradient((W, H - FOOTER_Y), (225, 20, 28), RED_DARK)
+    canvas.paste(bar, (0, FOOTER_Y))
 
-    # Automatically reduce font if name is long
-    for size in range(48, 29, -2):
+    # glowing top edge
+    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(glow).line((0, FOOTER_Y, W, FOOTER_Y), fill=(255, 60, 60, 255), width=10)
+    canvas.alpha_composite(glow.filter(ImageFilter.GaussianBlur(7)))
 
-        subtitle_font = font(
-            NEPALI_BOLD,
-            size
-        )
+    d = ImageDraw.Draw(canvas)
+    d.line((0, FOOTER_Y + 1, W, FOOTER_Y + 1), fill=(255, 120, 110), width=2)
 
-        if text_width(draw, subtitle, subtitle_font) <= 950:
+    cy = FOOTER_Y + (H - FOOTER_Y) // 2 + 2
+    div1, div2 = 335, 625
+
+    # dividers
+    for x in (div1, div2):
+        d.line((x, FOOTER_Y + 22, x, H - 22), fill=WHITE, width=3)
+
+    # left text
+    f_left = font(NEPALI_BOLD, 33)
+    d.text((div1 // 2, cy), FOOTER_LEFT, font=f_left, fill=WHITE, anchor="mm")
+
+    # middle: facebook icon + page name
+    f_mid = font(ENGLISH_BOLD, 28)
+    tw = text_w(d, FOOTER_MID, f_mid)
+    total = 54 + 14 + tw
+    start = (div1 + div2) // 2 - total // 2
+    draw_facebook_icon(d, start + 27, cy)
+    d.text((start + 54 + 14, cy), FOOTER_MID, font=f_mid, fill=WHITE, anchor="lm")
+
+    # right text (regular weight, auto-shrink)
+    area_w = W - div2 - 30
+    for size in range(30, 18, -1):
+        f_right = font(NEPALI_REG, size)
+        if text_w(d, FOOTER_RIGHT, f_right) <= area_w:
             break
-
-    draw.text(
-        (WIDTH // 2, 1070),
-        subtitle,
-        font=subtitle_font,
-        fill=WHITE,
-        anchor="mm"
-    )
+    d.text(((div2 + W) // 2, cy), FOOTER_RIGHT, font=f_right, fill=WHITE, anchor="mm")
 
 
 # =====================================
-# COMMENT CTA BUTTON
-# =====================================
-
-def draw_cta(draw):
-
-    label = "पूरा समाचार कमेन्टमा"
-
-    label_font = font(
-        NEPALI_BOLD,
-        40
-    )
-
-    bx = 190
-    by = 1125
-    bw = 700
-    bh = 76
-
-    draw.rounded_rectangle(
-        (bx, by, bx + bw, by + bh),
-        radius=38,
-        fill=RED
-    )
-
-    draw.text(
-        (WIDTH // 2, by + bh // 2),
-        label,
-        font=label_font,
-        fill=WHITE,
-        anchor="mm"
-    )
-
-
-# =====================================
-# SOCIAL MEDIA FOOTER
-# =====================================
-
-def draw_social_icons(draw):
-
-    y = 1297
-
-    # FACEBOOK GROUP
-    fx = 76
-
-    draw.ellipse(
-        (fx, y, fx + 46, y + 46),
-        fill=(24, 119, 242)
-    )
-
-    draw.text(
-        (fx + 23, y + 23),
-        "f",
-        font=font(ENGLISH_BOLD, 35),
-        fill=WHITE,
-        anchor="mm"
-    )
-
-    draw.text(
-        (fx + 56, y + 23),
-        "ilovechitwan",
-        font=font(ENGLISH_BOLD, 25),
-        fill=WHITE,
-        anchor="lm"
-    )
-
-    # YOUTUBE GROUP
-    yx = 410
-
-    draw.rounded_rectangle(
-        (yx, y + 7, yx + 50, y + 39),
-        radius=9,
-        fill=(255, 0, 0)
-    )
-
-    draw.polygon(
-        [
-            (yx + 19, y + 13),
-            (yx + 19, y + 33),
-            (yx + 34, y + 23)
-        ],
-        fill=WHITE
-    )
-
-    draw.text(
-        (yx + 59, y + 23),
-        "hamraikhabar",
-        font=font(ENGLISH_BOLD, 25),
-        fill=WHITE,
-        anchor="lm"
-    )
-
-    # INSTAGRAM GROUP
-    ix = 750
-
-    draw.rounded_rectangle(
-        (ix, y, ix + 46, y + 46),
-        radius=11,
-        fill=(210, 55, 130)
-    )
-
-    draw.rounded_rectangle(
-        (ix + 8, y + 8, ix + 38, y + 38),
-        radius=8,
-        outline=WHITE,
-        width=3
-    )
-
-    draw.ellipse(
-        (ix + 16, y + 16, ix + 30, y + 30),
-        outline=WHITE,
-        width=3
-    )
-
-    draw.ellipse(
-        (ix + 30, y + 10, ix + 35, y + 15),
-        fill=WHITE
-    )
-
-    draw.text(
-        (ix + 55, y + 23),
-        "khabar.short",
-        font=font(ENGLISH_BOLD, 25),
-        fill=WHITE,
-        anchor="lm"
-    )
-
-
-# =====================================
-# CREATE NEWS CARD
+# CREATE CARD
 # =====================================
 
 def create_card(article, index):
-
-    title = (
-        article.get("title") or ""
-    ).strip()
-
+    title = (article.get("title") or "").strip()
     if not title:
         return False
 
-    # Separate headline and subtitle
-    headline, subtitle = split_news_title(title)
+    canvas = Image.new("RGBA", (W, H), NAVY_TOP + (255,))
 
-    canvas = Image.new(
-        "RGB",
-        (WIDTH, HEIGHT),
-        BG
-    )
+    photo = fit_photo(download_photo(article.get("image_url", "")))
+    canvas.paste(photo.convert("RGBA"), (0, 0))
 
-    # PHOTO
-    photo = download_photo(
-        article.get("image_url", "")
-    )
+    draw_panel(canvas)
+    draw_date(canvas)
+    draw_headline(canvas, title)
+    draw_footer(canvas)
 
-    photo = fit_photo(photo)
-
-    canvas.paste(photo, (0, 0))
-
-    draw = ImageDraw.Draw(canvas)
-
-    # DATE BADGE
-    draw_date(draw)
-
-    # NAVY LOWER PANEL
-    draw.rectangle(
-        (0, PHOTO_HEIGHT, WIDTH, HEIGHT),
-        fill=BG
-    )
-
-    # HEADLINE
-    draw_headline(
-        draw,
-        headline
-    )
-
-    # DIVIDER
-    draw_divider(draw)
-
-    # SUBTITLE
-    draw_subtitle(
-        draw,
-        subtitle
-    )
-
-    # COMMENT BUTTON
-    draw_cta(draw)
-
-    # SOCIAL FOOTER
-    draw_social_icons(draw)
-
-    # SAVE HD IMAGE
     output = IMAGE_DIR / f"news_{index:02d}.jpg"
-
-    canvas.save(
-        output,
-        "JPEG",
-        quality=98,
-        optimize=True,
-        progressive=True,
-        subsampling=0
-    )
-
-    print("HD NEWS CARD SAVED:", output)
-
+    canvas.convert("RGB").save(output, "JPEG", quality=95, optimize=True,
+                               progressive=True, subsampling=0)
+    print("NEWS CARD SAVED:", output)
     return True
 
 
 # =====================================
-# MAIN AUTOMATION
+# MAIN
 # =====================================
 
 def main():
-
     if not NEWS_FILE.exists():
         raise FileNotFoundError("news.json not found")
 
-    data = json.loads(
-        NEWS_FILE.read_text(encoding="utf-8")
-    )
-
+    data = json.loads(NEWS_FILE.read_text(encoding="utf-8"))
     articles = data.get("articles", [])
-
     if not articles:
         print("No news available")
         return
 
     published = []
-
     if STATE_FILE.exists():
-
         try:
-            published = json.loads(
-                STATE_FILE.read_text(encoding="utf-8")
-            )
-
+            published = json.loads(STATE_FILE.read_text(encoding="utf-8"))
         except Exception:
             published = []
 
-    done = {
-        x.get("link")
-        for x in published
-        if isinstance(x, dict)
-    }
+    done = {x.get("link") for x in published if isinstance(x, dict)}
 
     for old in IMAGE_DIR.glob("news_*.jpg"):
         old.unlink()
 
     made = 0
-
     for index, article in enumerate(articles, start=1):
-
-        link = (
-            article.get("link") or ""
-        ).split("#")[0].rstrip("/")
-
+        link = (article.get("link") or "").split("#")[0].rstrip("/")
         if not link or link in done:
             continue
-
         try:
             if create_card(article, index):
                 made += 1
-
         except Exception as exc:
             print("CARD ERROR:", index, exc)
 
-    print("NEW HD CARDS CREATED:", made)
+    print("NEW CARDS CREATED:", made)
 
 
 if __name__ == "__main__":
