@@ -174,7 +174,11 @@ def draw_date(draw):
         fill=RED
     )
 
-    draw_calendar(draw, 55, 63)
+    draw_calendar(
+        draw,
+        55,
+        63
+    )
 
     draw.text(
         (110, 48),
@@ -191,16 +195,29 @@ def draw_curved_divider(draw):
 
     for x in range(0, S + 1, 6):
         n = (x - S / 2) / (S / 2)
+
         y = 1000 + 48 * (1 - n * n)
-        curve.append((x, int(y)))
+
+        curve.append(
+            (x, int(y))
+        )
 
     panel = curve + [
         (S, S),
         (0, S)
     ]
 
-    draw.polygon(panel, fill=NAVY)
-    draw.line(curve, fill=RED, width=9, joint="curve")
+    draw.polygon(
+        panel,
+        fill=NAVY
+    )
+
+    draw.line(
+        curve,
+        fill=RED,
+        width=9,
+        joint="curve"
+    )
 
 
 def draw_headline(draw, title):
@@ -209,7 +226,13 @@ def draw_headline(draw, title):
 
     while size >= 68:
         fnt = font("ExtraBold", size)
-        lines = wrap_text(draw, title, fnt, max_width)
+
+        lines = wrap_text(
+            draw,
+            title,
+            fnt,
+            max_width
+        )
 
         if len(lines) <= 2:
             break
@@ -217,22 +240,41 @@ def draw_headline(draw, title):
         size -= 4
 
     fnt = font("ExtraBold", size)
-    lines = wrap_text(draw, title, fnt, max_width)
+
+    lines = wrap_text(
+        draw,
+        title,
+        fnt,
+        max_width
+    )
 
     while len(lines) > 3 and size > 62:
         size -= 2
+
         fnt = font("ExtraBold", size)
-        lines = wrap_text(draw, title, fnt, max_width)
+
+        lines = wrap_text(
+            draw,
+            title,
+            fnt,
+            max_width
+        )
 
     lines = lines[:3]
 
     line_h = int(size * 1.27)
     total_h = line_h * len(lines)
+
     y = 1065 + (325 - total_h) // 2
 
     for i, line in enumerate(lines):
-        width = draw.textlength(line, font=fnt)
+        width = draw.textlength(
+            line,
+            font=fnt
+        )
+
         x = (S - width) / 2
+
         color = WHITE if i == 0 else YELLOW
 
         draw.text(
@@ -264,9 +306,17 @@ def fit_font(draw, text, weight, max_size, min_size, max_width):
 
 def draw_footer(draw):
     """
-    LEFT: सधै खबर, सत्य खबर
-    CENTRE: Facebook logo + ilovechitwan
-    RIGHT: Comment icon + पूरा समाचार कमेन्टमा
+    LEFT:
+    सधै खबर, सत्य खबर
+
+    CENTRE:
+    Facebook logo + ilovechitwan
+
+    RIGHT:
+    Comment icon + पूरा समाचार कमेन्टमा
+
+    Separators:
+    सधै खबर, सत्य खबर | Facebook | Comment
     """
 
     draw.rectangle(
@@ -278,91 +328,143 @@ def draw_footer(draw):
     page_name = "ilovechitwan"
     comment = "पूरा समाचार कमेन्टमा"
 
-    # Font sizes
-    left_font = font("ExtraBold", 46)
-    centre_font = font("ExtraBold", 48)
-    right_font = font("ExtraBold", 46)
-    sep_font = font("Bold", 42)
-
-    fb_size = 54
-    comment_icon_size = 43
-
-    gap = 12
-    sep_gap = 14
     separator = "|"
 
+    # Initial font sizes
+    left_font = font("ExtraBold", 43)
+    page_font = font("ExtraBold", 45)
+    right_font = font("ExtraBold", 43)
+    sep_font = font("Bold", 42)
+
+    fb_size = 52
+    comment_icon_size = 42
+
+    gap = 10
+    sep_gap = 14
+
     def measure():
-        w_left = draw.textlength(slogan, font=left_font)
-        w_page = draw.textlength(page_name, font=centre_font)
-        w_right = draw.textlength(comment, font=right_font)
-        w_sep = draw.textlength(separator, font=sep_font)
-
-        centre_width = fb_size + gap + w_page
-
-        left_group = w_left + sep_gap + w_sep + sep_gap
-        right_group = (
-            w_sep + sep_gap
-            + comment_icon_size + gap + w_right
+        left_w = draw.textlength(
+            slogan,
+            font=left_font
         )
 
-        total = left_group + centre_width + right_group
+        page_w = draw.textlength(
+            page_name,
+            font=page_font
+        )
+
+        right_w = draw.textlength(
+            comment,
+            font=right_font
+        )
+
+        sep_w = draw.textlength(
+            separator,
+            font=sep_font
+        )
+
+        centre_w = fb_size + gap + page_w
+
+        right_group_w = (
+            comment_icon_size + gap + right_w
+        )
+
+        total_w = (
+            left_w
+            + sep_gap + sep_w + sep_gap
+            + centre_w
+            + sep_gap + sep_w + sep_gap
+            + right_group_w
+        )
 
         return (
-            w_left, w_page, w_right, w_sep,
-            centre_width, total
+            left_w,
+            page_w,
+            right_w,
+            sep_w,
+            centre_w,
+            right_group_w,
+            total_w
         )
 
     values = measure()
 
-    # Reduce fonts if all items do not fit
-    while values[5] > S - 56 and left_font.size > 30:
-        left_font = font("ExtraBold", left_font.size - 2)
-        centre_font = font("ExtraBold", centre_font.size - 2)
-        right_font = font("ExtraBold", right_font.size - 2)
-        sep_font = font("Bold", max(28, sep_font.size - 2))
+    # Reduce font sizes if all sections do not fit
+    while values[6] > S - 56 and left_font.size > 28:
+
+        left_font = font(
+            "ExtraBold",
+            left_font.size - 2
+        )
+
+        page_font = font(
+            "ExtraBold",
+            page_font.size - 2
+        )
+
+        right_font = font(
+            "ExtraBold",
+            right_font.size - 2
+        )
+
+        sep_font = font(
+            "Bold",
+            max(26, sep_font.size - 2)
+        )
+
         values = measure()
 
-    w_left, w_page, w_right, w_sep, centre_width, total = values
+    (
+        left_w,
+        page_w,
+        right_w,
+        sep_w,
+        centre_w,
+        right_group_w,
+        total_w
+    ) = values
 
-    # Exact centre position of Facebook group
-    centre_x = (S - centre_width) / 2
+    # Facebook group is exactly in the centre
+    centre_x = (S - centre_w) / 2
+    centre_end = centre_x + centre_w
 
-    # Left group ends before centre group
+    # Left slogan starts from left corner
     left_x = 28
-    left_sep_x = left_x + w_left + sep_gap
+    left_end = left_x + left_w
 
-    # Right group begins after centre group
-    right_sep_x = centre_x + centre_width + sep_gap
-    right_icon_x = right_sep_x + w_sep + sep_gap
-    right_text_x = right_icon_x + comment_icon_size + gap
+    # Right comment group ends at right corner
+    right_x = S - 28 - right_group_w
 
-    # Adjust left text to fit its own side
-    left_limit = left_sep_x - 12
+    # Place first separator between slogan and Facebook group
+    gap1 = centre_x - left_end
 
-    if left_x + w_left > left_limit:
-        left_font = fit_font(
-            draw, slogan, "ExtraBold", left_font.size, 28,
-            max(80, left_limit - left_x)
-        )
-        w_left = draw.textlength(slogan, font=left_font)
-        left_sep_x = left_x + w_left + sep_gap
+    sep1_x = left_end + (gap1 - sep_w) / 2
 
-    # Adjust right text to fit its own side
-    right_limit = S - 28
-    right_available = right_limit - right_text_x
+    # Place second separator between Facebook and comment group
+    gap2 = right_x - centre_end
 
-    if w_right > right_available:
-        right_font = fit_font(
-            draw, comment, "ExtraBold", right_font.size, 28,
-            max(80, right_available)
-        )
+    sep2_x = centre_end + (gap2 - sep_w) / 2
 
-    # Centre text vertically in red footer
+    # Keep all text vertically centred in footer
     def text_y(fnt):
-        bbox = draw.textbbox((0, 0), "अ", font=fnt)
-        return 1450 - (bbox[1] + bbox[3]) // 2
+        bbox = draw.textbbox(
+            (0, 0),
+            "अ",
+            font=fnt
+        )
 
-    # LEFT: slogan
+        text_height = bbox[3] - bbox[1]
+
+        return (
+            1468
+            - text_height / 2
+            - bbox[1]
+        )
+
+    # --------------------------------
+    # LEFT: सधै खबर, सत्य खबर
+    # --------------------------------
+
     draw.text(
         (left_x, text_y(left_font)),
         slogan,
@@ -370,16 +472,19 @@ def draw_footer(draw):
         fill=YELLOW
     )
 
-    # Left separator
+    # First separator
     draw.text(
-        (left_sep_x, text_y(sep_font)),
+        (sep1_x, text_y(sep_font)),
         separator,
         font=sep_font,
         fill=WHITE
     )
 
-    # CENTRE: Facebook icon
-    fb_y = 1423
+    # --------------------------------
+    # CENTRE: Facebook logo
+    # --------------------------------
+
+    fb_y = 1442
 
     draw.ellipse(
         (
@@ -392,59 +497,64 @@ def draw_footer(draw):
     )
 
     draw.text(
-        (centre_x + 15, fb_y - 13),
+        (centre_x + 14, fb_y - 13),
         "f",
-        font=font("ExtraBold", 63),
+        font=font("ExtraBold", 62),
         fill=WHITE
     )
 
-    # CENTRE: page name
+    # Facebook page name
     draw.text(
         (
             centre_x + fb_size + gap,
-            text_y(centre_font)
+            text_y(page_font)
         ),
         page_name,
-        font=centre_font,
+        font=page_font,
         fill=WHITE
     )
 
-    # RIGHT: separator
+    # Second separator
     draw.text(
-        (right_sep_x, text_y(sep_font)),
+        (sep2_x, text_y(sep_font)),
         separator,
         font=sep_font,
         fill=WHITE
     )
 
-    # RIGHT: comment icon
-    icon_y = 1430
+    # --------------------------------
+    # RIGHT: Comment icon
+    # --------------------------------
+
+    icon_x = right_x
+    icon_y = 1448
 
     draw.rounded_rectangle(
         (
-            right_icon_x,
+            icon_x,
             icon_y,
-            right_icon_x + comment_icon_size,
-            icon_y + 38
+            icon_x + comment_icon_size,
+            icon_y + 37
         ),
-        radius=9,
+        radius=8,
         outline=WHITE,
         width=4
     )
 
+    # Comment bubble tail
     draw.polygon(
         [
-            (right_icon_x + 10, icon_y + 35),
-            (right_icon_x + 8, icon_y + 47),
-            (right_icon_x + 24, icon_y + 37)
+            (icon_x + 10, icon_y + 34),
+            (icon_x + 8, icon_y + 46),
+            (icon_x + 24, icon_y + 36)
         ],
         fill=WHITE
     )
 
-    # RIGHT: comment text
+    # Comment text at right corner
     draw.text(
         (
-            right_text_x,
+            icon_x + comment_icon_size + gap,
             text_y(right_font)
         ),
         comment,
