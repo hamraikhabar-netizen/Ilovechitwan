@@ -14,7 +14,7 @@ FB_PAGE_ID = os.environ["FB_PAGE_ID"].strip()
 FB_TOKEN = os.environ["FB_PAGE_TOKEN"].strip()
 HDR = {"User-Agent": "Mozilla/5.0"}
 
-F_HEAD = "fonts/Mukta-ExtraBold.ttf"
+F_HEAD = "fonts/Mukta-ExtraBold.ttf"   # headline: Mukta ExtraBold
 F_BOLD = "fonts/Mukta-Bold.ttf"
 F_SEMI = "fonts/Mukta-SemiBold.ttf"
 
@@ -39,28 +39,26 @@ def nepali_date():
     return f"{n.day} {MONTHS[n.month - 1]} {n.year}".translate(DIG)
 
 
-# ---------- hashtags ----------
+# ---------- hashtags (English) ----------
 CATS = [
-    ("#राजनीति", ["प्रधानमन्त्री", "मन्त्री", "उपराष्ट्रपति", "राष्ट्रपति", "सांसद",
-                 "कांग्रेस", "एमाले", "माओवादी", "संसद", "सरकार", "निर्वाचन", "चुनाव"]),
-    ("#दुर्घटना", ["दुर्घटना", "मृत्यु", "निधन", "आगलागी", "बाढी", "पहिरो",
-                  "भूकम्प", "घाइते", "हत्या"]),
-    ("#खेलकुद", ["क्रिकेट", "फुटबल", "खेल", "फ्री फायर", "एथलेटिक्स", "कप",
-                "लिग", "खेलाडी", "भलिबल"]),
-    ("#अन्तर्राष्ट्रिय", ["अमेरिका", "चीन", "भारत", "रुस", "युक्रेन", "इजरायल",
-                       "पाकिस्तान", "बंगलादेश", "संयुक्त राष्ट्र", "सार्क", "ट्रम्प"]),
-    ("#अर्थतन्त्र", ["बजेट", "अर्थ", "शेयर", "नेप्से", "सुन", "चाँदी", "रुपैयाँ",
-                   "ब्याज", "बैंक", "मूल्य", "महँगी"]),
-    ("#बिजुली", ["विद्युत", "बिजुली", "कटौती"]),
-    ("#मौसम", ["मौसम", "वर्षा", "हिमपात", "चिसो", "तापक्रम"]),
-    ("#चितवन", ["चितवन", "भरतपुर"]),
-    ("#मनोरञ्जन", ["फिल्म", "गायक", "कलाकार", "सिनेमा", "गीत"]),
-    ("#प्रहरी", ["प्रहरी", "पक्राउ", "अदालत", "अख्तियार", "भ्रष्टाचार"]),
-    ("#स्वास्थ्य", ["अस्पताल", "स्वास्थ्य", "डेंगु", "रोग"]),
-    ("#शिक्षा", ["परीक्षा", "विद्यालय", "विश्वविद्यालय", "शिक्षा", "एसईई"]),
+    ("#Politics", ["प्रधानमन्त्री", "मन्त्री", "उपराष्ट्रपति", "राष्ट्रपति", "सांसद",
+                   "कांग्रेस", "एमाले", "माओवादी", "संसद", "सरकार", "निर्वाचन", "चुनाव"]),
+    ("#Accident", ["दुर्घटना", "मृत्यु", "निधन", "आगलागी", "बाढी", "पहिरो",
+                   "भूकम्प", "घाइते", "हत्या"]),
+    ("#Sports", ["क्रिकेट", "फुटबल", "खेल", "फ्री फायर", "एथलेटिक्स", "कप",
+                 "लिग", "खेलाडी", "भलिबल"]),
+    ("#World", ["अमेरिका", "चीन", "भारत", "रुस", "युक्रेन", "इजरायल",
+                "पाकिस्तान", "बंगलादेश", "संयुक्त राष्ट्र", "सार्क", "ट्रम्प"]),
+    ("#Economy", ["बजेट", "अर्थ", "शेयर", "नेप्से", "सुन", "चाँदी", "रुपैयाँ",
+                  "ब्याज", "बैंक", "मूल्य", "महँगी"]),
+    ("#Electricity", ["विद्युत", "बिजुली", "कटौती"]),
+    ("#Weather", ["मौसम", "वर्षा", "हिमपात", "चिसो", "तापक्रम"]),
+    ("#Chitwan", ["चितवन", "भरतपुर"]),
+    ("#Entertainment", ["फिल्म", "गायक", "कलाकार", "सिनेमा", "गीत"]),
+    ("#Crime", ["प्रहरी", "पक्राउ", "अदालत", "अख्तियार", "भ्रष्टाचार"]),
+    ("#Health", ["अस्पताल", "स्वास्थ्य", "डेंगु", "रोग"]),
+    ("#Education", ["परीक्षा", "विद्यालय", "विश्वविद्यालय", "शिक्षा", "एसईई"]),
 ]
-SUFFIXES = ["सँगको", "सँग", "बाट", "लाई", "हरू", "हरु", "को", "का", "की", "मा", "ले"]
-STOP = {"नेपाल", "आज", "भने", "गरे", "गर्न", "भएको", "हुने", "छन्", "थिए"}
 
 
 def make_hashtags(title, summary=""):
@@ -71,18 +69,7 @@ def make_hashtags(title, summary=""):
             tags.append(tag)
         if len(tags) == 2:
             break
-    for w in title.split():
-        w = re.sub(r"[^\u0900-\u0963\u0966-\u097FA-Za-z0-9]", "", w)
-        for suf in SUFFIXES:
-            if w.endswith(suf) and len(w) - len(suf) >= 3:
-                w = w[:-len(suf)]
-                break
-        if len(w) >= 4 and w not in STOP:
-            t = "#" + w
-            if t not in tags:
-                tags.append(t)
-            break
-    for t in ["#नेपाल", "#ताजासमाचार"]:
+    for t in ["#Nepal", "#NepalNews", "#BreakingNews"]:
         if len(tags) >= 3:
             break
         if t not in tags:
@@ -150,7 +137,7 @@ def text_w(d, t, f):
 
 
 def fit_font(d, path, text, target, hi=80):
-    """Text ko width ठीक `target` pixel bhanda badhi nahune sabai bhanda thulo font."""
+    """Width `target` bhitra aaune sabai bhanda thulo font."""
     for s in range(hi, 11, -1):
         f = font(path, s)
         if text_w(d, text, f) <= target:
@@ -175,7 +162,7 @@ def trim(d, line, fh, maxw):
 
 
 def split_headline(d, title, maxw=980):
-    """Headline 2 line ma: sabai bhanda thulo font jasle fit hunchha."""
+    """Headline 2 line ma: sabai bhanda thulo Mukta ExtraBold jasle fit hunchha."""
     words = title.split()
     for size in range(90, 45, -2):
         fh = font(F_HEAD, size)
@@ -205,6 +192,19 @@ def draw_calendar(d, x, y, s=34):
             d.rectangle((cx, cy, cx + 3, cy + 3), fill="white")
 
 
+def draw_comment_icon(d, x, cy, w=46, h=36):
+    """Comment (speech bubble) icon: x = baya kinara, cy = bich ko y."""
+    top = cy - h // 2 - 3
+    d.rounded_rectangle((x, top, x + w, top + h), radius=9, fill="white")
+    # tail
+    d.polygon([(x + 9, top + h - 2), (x + 9, top + h + 9), (x + 22, top + h - 2)],
+              fill="white")
+    # 3 dots
+    for i in range(3):
+        dx = x + w // 2 - 11 + i * 11
+        d.ellipse((dx - 3, top + h // 2 - 3, dx + 3, top + h // 2 + 3), fill=RED)
+
+
 # ---------- card ----------
 def make_card(title, photo, out):
     S = 1080
@@ -222,92 +222,4 @@ def make_card(title, photo, out):
             maxw, maxh = int(S * 0.7), int(PH * 0.6)
             s = min(maxw / logo.width, maxh / logo.height)
             logo = logo.resize((int(logo.width * s), int(logo.height * s)),
-                               Image.LANCZOS)
-            bg.paste(logo, ((S - logo.width) // 2, (PH - logo.height) // 2), logo)
-        except Exception as ex:
-            print("Logo error:", ex)
-        card.paste(bg, (0, 0))
-
-    # navy panel + banko rato line (kona 690, bich 720)
-    curve = [(x, 690 + 30 * math.sin(math.pi * x / S)) for x in range(0, S + 1, 6)]
-    d.polygon(curve + [(S, 985), (0, 985)], fill=NAVY)
-    d.line(curve, fill=(225, 25, 35), width=5)
-
-    # headline: line 1 safed, line 2 pahelo
-    lines, fh = split_headline(d, title)
-    pitch = int(fh.size * 1.15)
-    y = 850 - pitch * (len(lines) - 1) / 2
-    for i, ln in enumerate(lines):
-        d.text((S / 2 + 3, y + 3), ln, font=fh, fill=(0, 0, 0), anchor="mm")
-        d.text((S / 2, y), ln, font=fh,
-               fill=(255, 255, 255) if i == 0 else YELLOW, anchor="mm")
-        y += pitch
-
-    # date badge
-    dtxt = nepali_date()
-    fd = fit_font(d, F_BOLD, dtxt, 169)
-    tw = text_w(d, dtxt, fd)
-    d.rounded_rectangle((22, 27, 96 + tw + 25, 85), radius=29, fill=RED)
-    draw_calendar(d, 42, 38, 34)
-    d.text((96, 57), dtxt, font=fd, fill="white", anchor="lm")
-
-    # footer
-    d.rectangle((0, 985, S, S), fill=RED)
-    d.line((0, 985, S, 985), fill=(235, 90, 90), width=2)
-    cy = 1033
-    t1, t2, t3 = "पूरा समाचार कमेन्टमा", "ilovechitwan", "सधै समाचार, सत्य समाचार"
-    d.text((58, cy), t1, font=fit_font(d, F_BOLD, t1, 242), fill="white", anchor="lm")
-    d.line((362, cy - 26, 362, cy + 26), fill="white", width=2)
-    d.ellipse((412, cy - 27, 466, cy + 27), fill=(24, 119, 242))
-    d.text((441, cy + 22), "f", font=font(F_HEAD, 56), fill="white", anchor="ms")
-    d.text((480, cy), t2, font=fit_font(d, F_BOLD, t2, 188), fill="white", anchor="lm")
-    d.line((720, cy - 26, 720, cy + 26), fill="white", width=2)
-    d.text((750, cy), t3, font=fit_font(d, F_SEMI, t3, 300), fill="white", anchor="lm")
-
-    card.save(out, quality=95)
-
-
-# ---------- facebook ----------
-def post_fb(path, caption, link):
-    r = requests.post(
-        f"https://graph.facebook.com/v19.0/{FB_PAGE_ID}/photos",
-        data={"caption": caption, "access_token": FB_TOKEN},
-        files={"source": open(path, "rb")}, timeout=60)
-    if not r.ok:
-        raise Exception(f"{r.status_code} {r.text}")
-    pid = r.json().get("post_id") or r.json().get("id")
-    c = requests.post(f"https://graph.facebook.com/v19.0/{pid}/comments",
-                      data={"message": link, "access_token": FB_TOKEN},
-                      timeout=30)
-    if not c.ok:
-        print("Comment error:", c.text)
-
-
-def main():
-    done = load_published()
-    for n, e in enumerate(collect_news(done), 1):
-        title = re.sub(r"\s+", " ", e.title).strip()
-        summary = BeautifulSoup(e.get("summary", ""), "html.parser").get_text()[:200]
-        photo = None
-        iu = get_image_url(e.link, e)
-        if iu:
-            try:
-                photo = Image.open(io.BytesIO(
-                    requests.get(iu, headers=HDR, timeout=30).content)).convert("RGB")
-            except Exception:
-                photo = None
-        out = f"card_{n}.jpg"
-        make_card(title, photo, out)
-        caption = f"{title}\n\nपूरा समाचार कमेन्टमा 👇\n\n{make_hashtags(title, summary)}"
-        try:
-            post_fb(out, caption, e.link)
-            done.append(e.link)
-            print("Posted:", title)
-        except Exception as ex:
-            print("FB error:", ex)
-    json.dump(done[-500:], open(PUBLISHED, "w", encoding="utf-8"),
-              ensure_ascii=False, indent=1)
-
-
-if __name__ == "__main__":
-    main()
+                               Image.L
