@@ -3,56 +3,46 @@ name: Political News Facebook Automation
 
 on:
   schedule:
-    # Nepal time: 7 AM to 8 PM
+    # Nepal time: 7:00 AM to 8:00 PM
     - cron: "15 1-14 * * *"
 
+  # Enable manual Run workflow button
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: political-news-facebook
+  group: political-news-facebook-automation
   cancel-in-progress: false
 
 jobs:
-  publish:
+  publish-news:
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-
-      - name: Install FFmpeg
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          cache: "pip"
 
       - name: Install Dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install requests feedparser nepali-datetime beautifulsoup4 pillow
+          if [ -f requirements.txt ]; then
+            pip install -r requirements.txt
+          fi
 
-      - name: Run Political News Automation
+      - name: Run Political News Facebook Automation
         env:
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+          TZ: Asia/Kathmandu
+          PYTHONUNBUFFERED: "1"
         run: |
           python main.py
-
-      - name: Save Published News History
-        if: always()
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add published_news.json
-          git diff --cached --quiet || git commit -m "Update published news history"
-          git push
