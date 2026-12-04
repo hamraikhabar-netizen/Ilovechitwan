@@ -146,12 +146,37 @@ def fetch_items(now):
     return items
 
 def load_state():
+    """Load duplicate history and migrate older dict-based entries to story IDs."""
     try:
         with open(STATE_FILE, "r", encoding="utf-8") as f:
             data = json.load(f)
-            return data if isinstance(data, list) else []
-    except Exception:
+    except FileNotFoundError:
         return []
+    except Exception as ex:
+        logging.warning("Could not read %s; starting with empty history: %s", STATE_FILE, ex)
+        return []
+
+    # Older versions may have saved full story dictionaries instead of ID strings.
+    if isinstance(data, dict):
+        data = data.get("published", data.get("items", data.get("history", [])))
+    if not isinstance(data, list):
+        logging.warning("Unexpected duplicate-history format; starting with empty history.")
+        return []
+
+    ids = []
+    for item in data:
+        if isinstance(item, str):
+            if item:
+                ids.append(item)
+        elif isinstance(item, dict):
+            story_id = item.get("id")
+            link = item.get("link") or item.get("url")
+            if story_id:
+                ids.append(str(story_id))
+            elif link:
+                ids.append(hashlib.sha256(str(link).encode("utf-8")).hexdigest()[:20])
+    # Remove duplicates while preserving history order.
+    return list(dict.fromkeys(ids))[-1000:]
 
 def save_state(ids):
     # Keep a bounded history so the repository state stays small.
