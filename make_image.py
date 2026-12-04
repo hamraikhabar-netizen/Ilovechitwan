@@ -310,9 +310,10 @@ def fit_font(draw, text, weight, max_size, min_size, max_width):
 
 def draw_footer(draw):
     """
-    LEFT: Comment icon + पूरा समाचार कमेन्टमा
-    CENTRE: Facebook icon + ilovechitwan
-    RIGHT: सधै खबर, सत्य खबर
+    Entire footer group centered horizontally and vertically.
+
+    सधै खबर, सत्य खबर | Facebook logo + ilovechitwan |
+    Comment icon + पूरा समाचार कमेन्टमा
     """
 
     draw.rectangle(
@@ -320,77 +321,136 @@ def draw_footer(draw):
         fill=RED
     )
 
-    text1 = "पूरा समाचार कमेन्टमा"
-    text2 = "ilovechitwan"
-    text3 = "सधै खबर, सत्य खबर"
+    slogan = "सधै खबर, सत्य खबर"
+    page_name = "ilovechitwan"
+    comment = "पूरा समाचार कमेन्टमा"
 
-    f1 = font("ExtraBold", 52)
-    f2 = font("ExtraBold", 52)
+    f1 = font("ExtraBold", 48)
+    f2 = font("ExtraBold", 48)
     f3 = font("ExtraBold", 48)
+    sep_font = font("Bold", 44)
 
-    fb_size = 58
-    left_icon_size = 43
-    gap = 12
+    fb_size = 54
+    comment_icon_size = 43
 
-    # LEFT SECTION
-    left_width = (
-        left_icon_size + gap
-        + draw.textlength(text1, font=f1)
-    )
+    gap = 14
+    sep_gap = 16
 
-    # CENTRE SECTION
-    page_width = draw.textlength(text2, font=f2)
-    centre_width = fb_size + gap + page_width
-    centre_x = (S - centre_width) / 2
+    separator = "|"
 
-    # RIGHT SECTION
-    right_width = draw.textlength(text3, font=f3)
-    right_x = S - right_width - 28
+    def measure():
+        w1 = draw.textlength(slogan, font=f1)
+        w2 = draw.textlength(page_name, font=f2)
+        w3 = draw.textlength(comment, font=f3)
+        ws = draw.textlength(separator, font=sep_font)
 
-    # Adjust left text if it gets too close to centre
-    available_left = centre_x - 35 - 28 - left_icon_size - gap
-
-    if draw.textlength(text1, font=f1) > available_left:
-        f1 = fit_font(
-            draw,
-            text1,
-            "ExtraBold",
-            52,
-            34,
-            available_left
+        total = (
+            w1 + sep_gap + ws + sep_gap
+            + fb_size + gap + w2
+            + sep_gap + ws + sep_gap
+            + comment_icon_size + gap + w3
         )
 
-    # Adjust right text if needed
-    available_right = S - 28 - (centre_x + centre_width) - 35
+        return w1, w2, w3, ws, total
 
-    if right_width > available_right:
-        f3 = fit_font(
-            draw,
-            text3,
-            "ExtraBold",
-            48,
-            30,
-            available_right
+    w1, w2, w3, ws, total = measure()
+
+    # Reduce text sizes if the complete group is too wide
+    while total > S - 60 and f1.size > 30:
+        f1 = font("ExtraBold", f1.size - 2)
+        f2 = font("ExtraBold", f2.size - 2)
+        f3 = font("ExtraBold", f3.size - 2)
+        sep_font = font(
+            "Bold",
+            max(28, sep_font.size - 2)
         )
 
-        right_width = draw.textlength(text3, font=f3)
-        right_x = S - right_width - 28
+        w1, w2, w3, ws, total = measure()
 
-    # Vertically centred footer text
+    # Start position: exact horizontal centering
+    x = (S - total) / 2
+
+    # Vertical text alignment
     def text_y(fnt):
-        bbox = draw.textbbox((0, 0), "अ", font=fnt)
+        bbox = draw.textbbox(
+            (0, 0),
+            "अ",
+            font=fnt
+        )
+
         return 1450 - (bbox[1] + bbox[3]) // 2
 
-    # LEFT: Comment icon
-    icon_x = 28
+    # 1. Slogan
+    draw.text(
+        (x, text_y(f1)),
+        slogan,
+        font=f1,
+        fill=YELLOW
+    )
+
+    x += w1 + sep_gap
+
+    # Separator 1
+    draw.text(
+        (x, text_y(sep_font)),
+        separator,
+        font=sep_font,
+        fill=WHITE
+    )
+
+    x += ws + sep_gap
+
+    # 2. Facebook logo
+    fb_y = 1423
+
+    draw.ellipse(
+        (
+            x,
+            fb_y,
+            x + fb_size,
+            fb_y + fb_size
+        ),
+        fill=(24, 119, 242)
+    )
+
+    draw.text(
+        (x + 15, fb_y - 13),
+        "f",
+        font=font("ExtraBold", 63),
+        fill=WHITE
+    )
+
+    x += fb_size + gap
+
+    # Facebook page name
+    draw.text(
+        (x, text_y(f2)),
+        page_name,
+        font=f2,
+        fill=WHITE
+    )
+
+    x += w2 + sep_gap
+
+    # Separator 2
+    draw.text(
+        (x, text_y(sep_font)),
+        separator,
+        font=sep_font,
+        fill=WHITE
+    )
+
+    x += ws + sep_gap
+
+    # 3. Comment icon
     icon_y = 1430
 
     draw.rounded_rectangle(
         (
-            icon_x,
+            x,
             icon_y,
-            icon_x + 43,
-            icon_y + 39
+            x + comment_icon_size,
+            icon_y + 38
         ),
         radius=9,
         outline=WHITE,
@@ -399,67 +459,21 @@ def draw_footer(draw):
 
     draw.polygon(
         [
-            (icon_x + 10, icon_y + 35),
-            (icon_x + 8, icon_y + 49),
-            (icon_x + 24, icon_y + 37)
+            (x + 10, icon_y + 35),
+            (x + 8, icon_y + 47),
+            (x + 24, icon_y + 37)
         ],
         fill=WHITE
     )
 
+    x += comment_icon_size + gap
+
+    # Comment text
     draw.text(
-        (
-            icon_x + 55,
-            text_y(f1)
-        ),
-        text1,
-        font=f1,
-        fill=WHITE
-    )
-
-    # CENTRE: Facebook icon
-    fb_x = centre_x
-    fb_y = 1421
-
-    draw.ellipse(
-        (
-            fb_x,
-            fb_y,
-            fb_x + fb_size,
-            fb_y + fb_size
-        ),
-        fill=(24, 119, 242)
-    )
-
-    draw.text(
-        (
-            fb_x + 16,
-            fb_y - 13
-        ),
-        "f",
-        font=font("ExtraBold", 67),
-        fill=WHITE
-    )
-
-    # CENTRE: Facebook page name
-    draw.text(
-        (
-            fb_x + fb_size + gap,
-            text_y(f2)
-        ),
-        text2,
-        font=f2,
-        fill=WHITE
-    )
-
-    # RIGHT: Slogan
-    draw.text(
-        (
-            right_x,
-            text_y(f3)
-        ),
-        text3,
+        (x, text_y(f3)),
+        comment,
         font=f3,
-        fill=YELLOW
+        fill=WHITE
     )
 
 
