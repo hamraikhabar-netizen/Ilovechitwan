@@ -181,10 +181,14 @@ def post_fb(path, title, link):
         data={"caption": f"{title}\n\nपूरा समाचार कमेन्टमा 👇",
               "access_token": FB_TOKEN},
         files={"source": open(path, "rb")}, timeout=60)
-    r.raise_for_status()
+    if not r.ok:
+        raise Exception(f"{r.status_code} {r.text}")
     pid = r.json().get("post_id") or r.json().get("id")
-    requests.post(f"https://graph.facebook.com/v19.0/{pid}/comments",
-                  data={"message": link, "access_token": FB_TOKEN}, timeout=30)
+    c = requests.post(f"https://graph.facebook.com/v19.0/{pid}/comments",
+                      data={"message": link, "access_token": FB_TOKEN},
+                      timeout=30)
+    if not c.ok:
+        print("Comment error:", c.text)
 
 
 def main():
