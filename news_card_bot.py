@@ -1,4 +1,4 @@
-import os, re, io, json, datetime as dt
+import os, re, io, json, math, datetime as dt
 import requests, feedparser
 import nepali_datetime
 from bs4 import BeautifulSoup
@@ -10,8 +10,8 @@ FEEDS = {
 }
 PER_RUN = 3
 PUBLISHED = "published_news.json"
-FB_PAGE_ID = os.environ["FB_PAGE_ID"]
-FB_TOKEN = os.environ["FB_PAGE_TOKEN"]
+FB_PAGE_ID = os.environ["FB_PAGE_ID"].strip()
+FB_TOKEN = os.environ["FB_PAGE_TOKEN"].strip()
 HDR = {"User-Agent": "Mozilla/5.0"}
 
 F_HEAD = "fonts/Mukta-ExtraBold.ttf"
@@ -107,14 +107,54 @@ def wrap(d, text, f, maxw):
     return lines
 
 
+def split_headline(d, title, maxw):
+    """Headline lai 2 line ma balance garera fit garne. (lines, font) farkauchha."""
+    for size in range(88, 43, -2):
+        fh = font(F_HEAD, size)
+        lines = wrap(d, title, fh, maxw)
+        if len(lines) == 1:
+            return lines, fh
+        if len(lines) == 2:
+            words = title.split()
+            best, bw = None, 10**9
+            for i in range(1, len(words)):
+                a, b = " ".join(words[:i]), " ".join(words[i:])
+                m = max(text_w(d, a, fh), text_w(d, b, fh))
+                if m < bw:
+                    best, bw = [a, b], m
+            if bw <= maxw:
+                return best, fh
+    fh = font(F_HEAD, 44)
+    lines = wrap(d, title, fh, maxw)[:2]
+    if len(lines) < 2:
+        return lines, fh
+    while text_w(d, lines[1] + "…", fh) > maxw and " " in lines[1]:
+        lines[1] = lines[1].rsplit(" ", 1)[0]
+    lines[1] += "…"
+    return lines, fh
+
+
+def draw_calendar(d, x, y, s=36):
+    """Date badge ko lagi calendar icon."""
+    d.rounded_rectangle((x, y + 4, x + s, y + s), radius=6, outline="white", width=3)
+    d.rectangle((x, y + 4, x + s, y + 14), fill="white")
+    d.line((x + 9, y, x + 9, y + 8), fill="white", width=3)
+    d.line((x + s - 9, y, x + s - 9, y + 8), fill="white", width=3)
+    for r in range(2):
+        for c in range(4):
+            cx, cy = x + 6 + c * 8, y + 19 + r * 7
+            d.rectangle((cx, cy, cx + 3, cy + 3), fill="white")
+
+
 # ---------- card ----------
 def make_card(title, photo, out):
     S = 1080
-    card = Image.new("RGB", (S, S), (10, 25, 90))
+    NAVY, RED = (10, 25, 90), (200, 20, 30)
+    card = Image.new("RGB", (S, S), NAVY)
     d = ImageDraw.Draw(card)
 
     # photo / logo
-    PH = 700
+    PH = 730
     if photo:
         card.paste(cover(crop_logo(photo), S, PH), (0, 0))
     else:
@@ -130,46 +170,44 @@ def make_card(title, photo, out):
             print("Logo error:", ex)
         card.paste(bg, (0, 0))
 
-    # navy panel + red line
-    d.rectangle((0, PH, S, 985), fill=(10, 25, 90))
-    d.line((0, PH, S, PH), fill=(210, 20, 30), width=5)
+    # navy panel (halka banko mathi) + rato line
+    curve = [(x, 692 + 24 * math.sin(math.pi * x / S)) for x in range(0, S + 1, 6)]
+    d.polygon(curve + [(S, 985), (0, 985)], fill=NAVY)
+    d.line(curve, fill=(225, 25, 35), width=5)
 
-    # headline (1st line white, baki yellow)
-    size = 88
-    while True:
-        fh = font(F_HEAD, size)
-        lines = wrap(d, title, fh, S - 100)
-        if len(lines) <= 3 or size <= 56:
-            break
-        size -= 4
-    lines = lines[:3]
-    lh = int(size * 1.35)
-    y = PH + (285 - lh * len(lines)) // 2 + 5
+    # headline
+    lines, fh = split_headline(d, title, S - 80)
+    lh = int(fh.size * 1.3)
+    top, bottom = 725, 985
+    y = (top + bottom) / 2 - lh * (len(lines) - 1) / 2 + 4
     for i, ln in enumerate(lines):
-        x = (S - text_w(d, ln, fh)) // 2
-        d.text((x + 3, y + 3), ln, font=fh, fill=(0, 0, 0))
-        d.text((x, y), ln, font=fh,
-               fill=(255, 255, 255) if i == 0 else (255, 214, 0))
+        d.text((S / 2 + 3, y + 3), ln, font=fh, fill=(0, 0, 0), anchor="mm")
+        d.text((S / 2, y), ln, font=fh,
+               fill=(255, 255, 255) if i == 0 else (255, 214, 0), anchor="mm")
         y += lh
 
     # date badge
-    fb = font(F_BOLD, 34)
+    fb = font(F_BOLD, 36)
     dtxt = nepali_date()
     bw = int(text_w(d, dtxt, fb)) + 120
-    d.rounded_rectangle((22, 28, 22 + bw, 84), radius=28, fill=(200, 20, 30))
-    d.rounded_rectangle((38, 40, 72, 72), radius=5, outline="white", width=3)
-    d.text((92, 24), dtxt, font=fb, fill="white")
+    d.rounded_rectangle((22, 28, 22 + bw, 86), radius=29, fill=RED)
+    draw_calendar(d, 40, 40, 36)
+    d.text((96, 57), dtxt, font=fb, fill="white", anchor="lm")
 
     # footer
-    d.rectangle((0, 985, S, S), fill=(200, 20, 30))
-    f1, f2 = font(F_BOLD, 30), font(F_SEMI, 30)
-    d.text((58, 1010), "पूरा समाचार कमेन्टमा", font=f1, fill="white")
-    d.line((362, 1008, 362, 1058), fill="white", width=2)
-    d.ellipse((412, 1005, 466, 1059), fill=(24, 119, 242))
-    d.text((430, 1000), "f", font=font(F_HEAD, 52), fill="white")
-    d.text((480, 1010), "ilovechitwan", font=font(F_BOLD, 32), fill="white")
-    d.line((720, 1008, 720, 1058), fill="white", width=2)
-    d.text((750, 1010), "सधै समाचार, सत्य समाचार", font=f2, fill="white")
+    d.rectangle((0, 985, S, S), fill=RED)
+    d.line((0, 985, S, 985), fill=(235, 90, 90), width=2)
+    cy = 1032
+    d.text((58, cy), "पूरा समाचार कमेन्टमा", font=font(F_BOLD, 34),
+           fill="white", anchor="lm")
+    d.line((362, cy - 26, 362, cy + 26), fill="white", width=2)
+    d.ellipse((412, cy - 27, 466, cy + 27), fill=(24, 119, 242))
+    d.text((441, cy + 6), "f", font=font(F_HEAD, 54), fill="white", anchor="mm")
+    d.text((482, cy), "ilovechitwan", font=font(F_BOLD, 36),
+           fill="white", anchor="lm")
+    d.line((720, cy - 26, 720, cy + 26), fill="white", width=2)
+    d.text((750, cy), "सधै समाचार, सत्य समाचार", font=font(F_SEMI, 31),
+           fill="white", anchor="lm")
 
     card.save(out, quality=95)
 
