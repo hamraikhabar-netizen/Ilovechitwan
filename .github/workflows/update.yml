@@ -1,7 +1,8 @@
-name: news-card
+name: update
+
 on:
   schedule:
-    - cron: '15 1-14 * * *'   # Nepal samay 7:00 bihan dekhi 8:00 belukisamma, har ghanta
+    - cron: '15 1-14 * * *'
   workflow_dispatch:
 
 permissions:
@@ -12,18 +13,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: |
+
+      - name: Install
+        run: |
           sudo apt-get update
           sudo apt-get install -y libraqm0 libfribidi0 libharfbuzz0b
           pip install pillow requests feedparser beautifulsoup4 nepali-datetime
-      -       - run: python make_image.py
+
+      - name: Run bot
+        run: python news_card_bot.py
         env:
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
-      - run: |
+
+      - name: Save published list
+        run: |
           git config user.name "bot"
           git config user.email "bot@users.noreply.github.com"
           git add published_news.json
