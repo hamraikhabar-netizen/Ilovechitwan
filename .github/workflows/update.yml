@@ -1,65 +1,31 @@
-
-name: I Love Chitwan News Automation
-
+name: news-card
 on:
   schedule:
-    # Nepal time: 6:00 AM to 8:00 PM, every hour
-    - cron: "15 0-14 * * *"
+    - cron: '15 1-14 * * *'   # Nepal samay 7:00 bihan dekhi 8:00 belukisamma, har ghanta
   workflow_dispatch:
 
 permissions:
   contents: write
 
-concurrency:
-  group: ilovechitwan-news-publishing
-  cancel-in-progress: false
-
 jobs:
-  publish-news:
+  run:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          ref: main
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Check Nepal Posting Time
-        run: |
-          python -c "from datetime import datetime; from zoneinfo import ZoneInfo; n=datetime.now(ZoneInfo('Asia/Kathmandu')); print('Nepal time:', n.strftime('%Y-%m-%d %H:%M')); exit(0 if 6 <= n.hour <= 20 else 1)"
-
-      - name: Install Requirements
-        run: |
+          python-version: '3.11'
+      - run: |
           sudo apt-get update
-          sudo apt-get install -y fonts-noto-core
-          pip install -r requirements.txt
-
-      - name: Collect Latest News
-        run: python main.py
-
-      - name: Generate Five News Cards Automatically
-        run: python make_image.py
-
-      - name: Publish Five News Cards to Facebook
+          sudo apt-get install -y libraqm0 libfribidi0 libharfbuzz0b
+          pip install pillow requests feedparser beautifulsoup4 nepali-datetime
+      - run: python news_card_bot.py
         env:
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
-          FB_PAGE_ACCESS_TOKEN: ${{ secrets.FB_PAGE_ACCESS_TOKEN }}
-        run: python publish_facebook.py
-
-      - name: Save News History
-        run: |
-          git config user.name "News Bot"
-          git config user.email "newsbot@users.noreply.github.com"
-          git add -A
-          if ! git diff --cached --quiet; then
-            git commit -m "Automatic news and publishing history update"
-            git push
-          else
-            echo "No changes to save"
-          fi
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+      - run: |
+          git config user.name "bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add published_news.json
+          git commit -m "update published" || echo "no change"
+          git push
