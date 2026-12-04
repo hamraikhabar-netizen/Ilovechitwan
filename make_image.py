@@ -13,6 +13,7 @@ NAVY = (10, 25, 90)
 RED = (200, 20, 30)
 YELLOW = (255, 214, 0)
 WHITE = (255, 255, 255)
+FB_BLUE = (24, 119, 242)
 
 FONT_DIR = "assets/fonts"
 os.makedirs(FONT_DIR, exist_ok=True)
@@ -43,10 +44,7 @@ def ensure_fonts():
 
 
 def font(weight, size):
-    path = os.path.join(
-        FONT_DIR,
-        f"Mukta-{weight}.ttf"
-    )
+    path = os.path.join(FONT_DIR, f"Mukta-{weight}.ttf")
 
     try:
         return ImageFont.truetype(path, size)
@@ -56,10 +54,7 @@ def font(weight, size):
 
 def nepali_digits(value):
     return str(value).translate(
-        str.maketrans(
-            "0123456789",
-            "०१२३४५६७८९"
-        )
+        str.maketrans("0123456789", "०१२३४५६७८९")
     )
 
 
@@ -76,14 +71,9 @@ def nepali_date():
 
 
 def cover(im, size):
-    """
-    Slight zoom and crop of outer photo edges.
-    This may trim edge logos/text, but cannot reliably
-    remove watermarks in the middle of a photo.
-    """
+    """Slight zoom and crop of outer photo edges."""
 
     im = im.convert("RGB")
-
     w, h = im.size
 
     im = im.resize(
@@ -101,7 +91,6 @@ def cover(im, size):
 
 def wrap_text(draw, text, fnt, max_width):
     words = (text or "").split()
-
     lines = []
     line = ""
 
@@ -113,7 +102,6 @@ def wrap_text(draw, text, fnt, max_width):
         else:
             if line:
                 lines.append(line)
-
             line = word
 
     if line:
@@ -165,11 +153,7 @@ def draw_date(draw):
     date_text = nepali_date()
     date_font = font("Bold", 39)
 
-    text_width = draw.textlength(
-        date_text,
-        font=date_font
-    )
-
+    text_width = draw.textlength(date_text, font=date_font)
     pill_width = int(text_width + 115)
 
     draw.rounded_rectangle(
@@ -178,11 +162,7 @@ def draw_date(draw):
         fill=RED
     )
 
-    draw_calendar(
-        draw,
-        55,
-        63
-    )
+    draw_calendar(draw, 55, 63)
 
     draw.text(
         (110, 48),
@@ -199,22 +179,12 @@ def draw_curved_divider(draw):
 
     for x in range(0, S + 1, 6):
         n = (x - S / 2) / (S / 2)
-
         y = 1000 + 48 * (1 - n * n)
+        curve.append((x, int(y)))
 
-        curve.append(
-            (x, int(y))
-        )
+    panel = curve + [(S, S), (0, S)]
 
-    panel = curve + [
-        (S, S),
-        (0, S)
-    ]
-
-    draw.polygon(
-        panel,
-        fill=NAVY
-    )
+    draw.polygon(panel, fill=NAVY)
 
     draw.line(
         curve,
@@ -230,13 +200,7 @@ def draw_headline(draw, title):
 
     while size >= 68:
         fnt = font("ExtraBold", size)
-
-        lines = wrap_text(
-            draw,
-            title,
-            fnt,
-            max_width
-        )
+        lines = wrap_text(draw, title, fnt, max_width)
 
         if len(lines) <= 2:
             break
@@ -244,41 +208,22 @@ def draw_headline(draw, title):
         size -= 4
 
     fnt = font("ExtraBold", size)
-
-    lines = wrap_text(
-        draw,
-        title,
-        fnt,
-        max_width
-    )
+    lines = wrap_text(draw, title, fnt, max_width)
 
     while len(lines) > 3 and size > 62:
         size -= 2
-
         fnt = font("ExtraBold", size)
-
-        lines = wrap_text(
-            draw,
-            title,
-            fnt,
-            max_width
-        )
+        lines = wrap_text(draw, title, fnt, max_width)
 
     lines = lines[:3]
 
     line_h = int(size * 1.27)
     total_h = line_h * len(lines)
-
     y = 1065 + (325 - total_h) // 2
 
     for i, line in enumerate(lines):
-        width = draw.textlength(
-            line,
-            font=fnt
-        )
-
+        width = draw.textlength(line, font=fnt)
         x = (S - width) / 2
-
         color = WHITE if i == 0 else YELLOW
 
         draw.text(
@@ -298,25 +243,21 @@ def draw_headline(draw, title):
         y += line_h
 
 
-def fit_font(draw, text, weight, max_size, min_size, max_width):
-    for size in range(max_size, min_size - 1, -2):
-        fnt = font(weight, size)
-
-        if draw.textlength(text, font=fnt) <= max_width:
-            return fnt
-
-    return font(weight, min_size)
-
-
 def draw_footer(draw):
     """
-    Footer layout:
+    Footer:
     पूरा समाचार कमेन्टमा | Facebook icon + ilovechitwan |
     सधै खबर, सत्य खबर
+
+    All elements centered horizontally and vertically
+    inside the red footer area.
     """
 
+    FOOTER_TOP = 1400
+    FOOTER_BOTTOM = S
+
     draw.rectangle(
-        (0, 1400, S, S),
+        (0, FOOTER_TOP, S, FOOTER_BOTTOM),
         fill=RED
     )
 
@@ -324,108 +265,149 @@ def draw_footer(draw):
     text2 = "ilovechitwan"
     text3 = "सधै खबर, सत्य खबर"
 
-    f1 = font("Bold", 43)
-    f2 = font("ExtraBold", 47)
-    f3 = font("ExtraBold", 45)
-
-    fb_size = 56
-    gap = 22
-
     separator = "|"
-    sep_font = font("Bold", 42)
 
-    def measure():
+    fb_size = 54
+    icon_gap = 10
+    gap = 18
+
+    # Initial font sizes
+    size1 = 46
+    size2 = 50
+    size3 = 47
+
+    sep_size = 44
+    fb_font_size = 62
+
+    while True:
+        f1 = font("Bold", size1)
+        f2 = font("ExtraBold", size2)
+        f3 = font("ExtraBold", size3)
+        fs = font("Bold", sep_size)
+        ff = font("ExtraBold", fb_font_size)
+
         w1 = draw.textlength(text1, font=f1)
         w2 = draw.textlength(text2, font=f2)
         w3 = draw.textlength(text3, font=f3)
-        ws = draw.textlength(separator, font=sep_font)
+        ws = draw.textlength(separator, font=fs)
 
         total = (
-            w1 + gap + ws + gap
-            + fb_size + 10 + w2 + gap
-            + ws + gap + w3
+            w1 + gap
+            + ws + gap
+            + fb_size + icon_gap + w2
+            + gap + ws + gap
+            + w3
         )
 
-        return w1, w2, w3, ws, total
+        if total <= S - 70:
+            break
 
-    w1, w2, w3, ws, total = measure()
+        size1 -= 2
+        size2 -= 2
+        size3 -= 2
+        sep_size -= 2
+        fb_font_size -= 2
 
-    while total > S - 70:
-        f1 = font("Bold", max(30, f1.size - 2))
-        f2 = font("ExtraBold", max(32, f2.size - 2))
-        f3 = font("ExtraBold", max(32, f3.size - 2))
+        if size1 < 26:
+            break
 
-        w1, w2, w3, ws, total = measure()
-
+    # Exact horizontal center
     x = (S - total) / 2
-    y = 1450
 
-    # First: पूरा समाचार कमेन्टमा
-    draw.text(
-        (x, y + 5),
+    # Exact vertical center of red footer
+    center_y = (FOOTER_TOP + FOOTER_BOTTOM) / 2
+
+    def draw_centered_text(xpos, text, fnt, color):
+        bbox = draw.textbbox((0, 0), text, font=fnt)
+
+        text_h = bbox[3] - bbox[1]
+
+        ypos = center_y - text_h / 2 - bbox[1]
+
+        draw.text(
+            (xpos, ypos),
+            text,
+            font=fnt,
+            fill=color
+        )
+
+    # 1. पूरा समाचार कमेन्टमा
+    draw_centered_text(
+        x,
         text1,
-        font=f1,
-        fill=WHITE
+        f1,
+        WHITE
     )
 
     x += w1 + gap
 
-    # First separator
-    draw.text(
-        (x, y + 5),
+    # 2. First separator
+    draw_centered_text(
+        x,
         separator,
-        font=sep_font,
-        fill=WHITE
+        fs,
+        WHITE
     )
 
     x += ws + gap
 
-    # Facebook icon
+    # 3. Facebook blue circular icon
+    icon_y = center_y - fb_size / 2
+
     draw.ellipse(
         (
             x,
-            y - 5,
+            icon_y,
             x + fb_size,
-            y + fb_size - 5
+            icon_y + fb_size
         ),
-        fill=(24, 119, 242)
+        fill=FB_BLUE
     )
 
+    # Facebook f centered inside circle
+    fb_bbox = draw.textbbox((0, 0), "f", font=ff)
+
+    fb_w = fb_bbox[2] - fb_bbox[0]
+    fb_h = fb_bbox[3] - fb_bbox[1]
+
+    fb_x = x + (fb_size - fb_w) / 2 - fb_bbox[0]
+    fb_y = center_y - fb_h / 2 - fb_bbox[1] - 1
+
     draw.text(
-        (x + 16, y - 13),
+        (fb_x, fb_y),
         "f",
-        font=font("ExtraBold", 62),
+        font=ff,
         fill=WHITE
     )
 
-    x += fb_size + 10
+    x += fb_size + icon_gap
 
-    # Facebook page name
-    draw.text(
-        (x, y + 2),
+    # 4. Facebook page name
+    draw_centered_text(
+        x,
         text2,
-        font=f2,
-        fill=WHITE
+        f2,
+        WHITE
     )
 
     x += w2 + gap
 
-    # Second separator
-    draw.text(
-        (x, y + 5),
+    # 5. Second separator
+    draw_centered_text(
+        x,
         separator,
-        font=sep_font,
-        fill=WHITE
+        fs,
+        WHITE
     )
 
     x += ws + gap
 
-    # Third: slogan
-    draw.text(
-        (x, y + 5),
+    # 6. Slogan
+    draw_centered_text(
+        x,
         text3,
-        font=f3,
-        fill=YELLOW
+        f3,
+        YELLOW
     )
 
 
@@ -463,7 +445,7 @@ def make_card(title, photo, out):
     # News headline
     draw_headline(draw, title)
 
-    # Footer
+    # Centered footer
     draw_footer(draw)
 
     # Save image
