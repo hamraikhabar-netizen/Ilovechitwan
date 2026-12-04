@@ -1,8 +1,4 @@
-Pillow>=10.0.0
 requests>=2.31.0
+feedparser>=6.0.11
+Pillow>=10.0.0
 nepali-datetime>=1.0.8
-edge-tts
-numpy
-imageio-ffmpeg
-feedparser
-mutagen
