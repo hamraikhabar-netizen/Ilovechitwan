@@ -1,804 +1,1483 @@
 
-#!/usr/bin/env python3
-"""Hamro Chitwan hourly Facebook news-card automation."""
-
-import os
-import re
 import json
-import html
+import re
+import os
 import time
-import hashlib
-import logging
-from datetime import datetime, timedelta, timezone
-from urllib.parse import urljoin
+import urllib.request
+import xml.etree.ElementTree as ET
 
-import requests
-import feedparser
-from PIL import Image
-from io import BytesIO
-
-from make_image import make_card
+from html import unescape
+from html.parser import HTMLParser
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+from zoneinfo import ZoneInfo
+from urllib.parse import urljoin, urlparse
 
 
 # ==========================================
-# SETTINGS
+# I LOVE CHITWAN NEWS AUTOMATION
+# TODAY'S NEWS ONLY
+# 1 CHITWAN + 4 NATIONAL / INTERNATIONAL / SPORTS
+# SOURCES: NARAYANI ONLINE, ONLINEKHABAR, RATOPATI
 # ==========================================
 
-NPT = timezone(timedelta(hours=5, minutes=45))
+OUTPUT_FILE = "news.json"
+STATE_FILE = "published_news.json"
 
-UA = {
-    "User-Agent": "Mozilla/5.0 (compatible; HamroChitwanNewsBot/1.0)"
-}
+MAX_NEWS = 5
+REQUEST_TIMEOUT = 25
+MAX_SOURCE_ARTICLES = 30
 
-FEEDS = [
-    ("onlinekhabar", "https://www.onlinekhabar.com/feed"),
-    ("setopati", "https://www.setopati.com/feed"),
-    ("ujyaalo", "https://ujyaaloonline.com/rss"),
-]
+NEPAL_TZ = ZoneInfo("Asia/Kathmandu")
 
-MAX_AGE_HOURS = int(os.getenv("MAX_AGE_HOURS", "18"))
-MAX_POSTS = int(os.getenv("MAX_POSTS_PER_RUN", "3"))
 
-STATE_FILE = os.getenv("STATE_FILE", "published_news.json")
-WORK = "work_cards"
+# ==========================================
+# BACKUP IMAGE
+# ==========================================
 
-os.makedirs(WORK, exist_ok=True)
-
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s %(levelname)s %(message)s"
+FALLBACK_IMAGE_URL = (
+    "https://raw.githubusercontent.com/"
+    "ilovechitwan91-oss/Ilovechitwan/main/"
+    "file_00000000b28c8208bbcc5d31991825cf.png"
 )
 
-FB_PAGE_ID = os.getenv("FB_PAGE_ID", "").strip()
-FB_TOKEN = os.getenv("FB_PAGE_TOKEN", "").strip()
-FB_VERSION = os.getenv("FB_API_VERSION", "v24.0")
 
-NO_POST = os.getenv("NO_POST", "0") == "1"
+# ==========================================
+# NEWS SOURCES
+# ==========================================
+
+NARAYANI_URL = "https://narayanionline.com/chitwan/"
+
+ONLINEKHABAR_URL = "https://www.onlinekhabar.com/"
+ONLINEKHABAR_RSS = "https://www.onlinekhabar.com/feed"
+
+RATOPATI_URL = "https://www.ratopati.com/"
+RATOPATI_SPORTS_URL = "https://www.ratopati.com/sports"
+RATOPATI_WORLD_URL = "https://www.ratopati.com/international"
 
 
 # ==========================================
-# NEWS KEYWORDS
+# KEYWORDS
 # ==========================================
 
-CHITWAN = [
-    "चितवन", "भरतपुर", "रत्ननगर", "खैरहनी",
-    "माडी", "कालिका नगरपालिका", "राप्ती नगरपालिका",
-    "इच्छाकामना", "मुग्लिन", "नारायणगढ",
-    "सौराहा", "मेघौली", "पटिहानी",
-    "देवघाट", "शक्तिखोर", "चौबिसकोठी"
+CHITWAN_WORDS = [
+    "चितवन", "भरतपुर", "नारायणगढ", "माडी",
+    "रत्ननगर", "खैरहनी", "इच्छाकामना",
+    "कालिका", "राप्ती नगरपालिका", "सौराहा",
+    "मेघौली", "पटिहानी", "जुटपानी",
+    "देवघाट", "मुग्लिन", "घोप्टेभीर",
+    "chitwan", "bharatpur", "narayangadh",
+    "madi", "ratnanagar", "khairahani",
+    "ichchhakamana", "sauraha", "meghauli"
 ]
 
-NEPAL_POL = [
-    "प्रधानमन्त्री", "मन्त्री", "सरकार", "संसद",
-    "प्रतिनिधिसभा", "राष्ट्रिय सभा", "कांग्रेस",
-    "एमाले", "माओवादी", "रास्वपा", "राप्रपा",
-    "निर्वाचन", "चुनाव", "राष्ट्रपति", "सभामुख",
-    "सर्वोच्च अदालत", "संविधान", "बजेट",
-    "मुख्यमन्त्री", "सांसद", "राजनीति",
-    "मन्त्रिपरिषद", "मन्त्रिपरिषद्"
+EXCLUDED_WORDS = [
+    "health tips", "स्वास्थ्य टिप्स",
+    "स्वास्थ्य सुझाव", "स्वस्थ जीवन",
+    "राशिफल", "ज्योतिष", "विज्ञापन",
+    "प्रायोजित", "प्रमोसन",
+    "ग्यालरी", "मनोरञ्जन", "फिल्म",
+    "चलचित्र", "गीत सार्वजनिक",
+    "म्युजिक भिडियो", "फेसन",
+    "रेसिपी", "खाना बनाउने",
+    "lifestyle", "horoscope",
+    "entertainment", "advertisement",
+    "sponsored", "recipe", "fashion"
 ]
 
-INTL_POL = [
-    "अमेरिका", "ट्रम्प", "चीन", "भारत", "रुस",
-    "युक्रेन", "इजरायल", "गाजा", "इरान",
-    "पाकिस्तान", "बंगलादेश", "संयुक्त राष्ट्र",
-    "युरोप", "जापान", "बेलायत", "फ्रान्स",
-    "जर्मनी", "पुटिन", "मोदी", "अन्तर्राष्ट्रिय",
-    "विश्व राजनीति", "विदेश नीति"
+SPORT_WORDS = [
+    "खेल", "खेलकुद", "क्रिकेट", "फुटबल",
+    "भलिबल", "बास्केटबल", "टेनिस",
+    "विश्वकप", "प्रिमियर लिग", "एनपीएल",
+    "आईपीएल", "olympic", "cricket",
+    "football", "sports", "tournament",
+    "world cup", "league", "tennis",
+    "basketball", "volleyball"
 ]
 
-SPORTS = [
-    "क्रिकेट", "फुटबल", "खेलकुद", "खेलाडी",
-    "विश्वकप", "गोल", "म्याच", "एशिया कप",
-    "पदक", "टी-२०", "टी२०", "ओडीआई",
-    "एन्फा", "मेस्सी", "रोनाल्डो",
-    "ओलम्पिक", "टेनिस", "भलिबल", "लिग"
-]
-
-SKIP = [
-    "मनोरञ्जन", "राशिफल", "फोटो फिचर",
-    "विचार", "ब्लग", "रेसिपी", "जीवनशैली",
-    "टिप्स", "साहित्य", "विज्ञापन",
-    "प्रायोजित", "Sponsored", "Horoscope"
+INTERNATIONAL_WORDS = [
+    "अमेरिका", "भारत", "चीन", "पाकिस्तान",
+    "बंगलादेश", "श्रीलंका", "जापान",
+    "रुस", "युक्रेन", "इजरायल",
+    "प्यालेस्टाइन", "इरान", "इराक",
+    "संयुक्त राष्ट्र", "विश्व",
+    "international", "world",
+    "america", "india", "china",
+    "pakistan", "bangladesh", "japan",
+    "russia", "ukraine", "israel",
+    "palestine", "iran", "united nations"
 ]
 
 
 # ==========================================
-# CLEAN TEXT
+# NEPAL DATE AND TIME
 # ==========================================
 
-def clean(value):
-    value = re.sub(r"<[^>]+>", " ", value or "")
-    return re.sub(
-        r"\s+", " ", html.unescape(value)
-    ).strip()
+def nepal_today():
+    return datetime.now(NEPAL_TZ).date()
 
 
-# ==========================================
-# IMAGE EXTRACTION
-# ==========================================
-
-def get_image_url(entry):
-
-    for key in ("media_content", "media_thumbnail"):
-
-        for item in entry.get(key, []) or []:
-            url = item.get("url")
-
-            if url:
-                return url
-
-    for link in entry.get("links", []) or []:
-
-        if (
-            link.get("type", "").startswith("image")
-            and link.get("href")
-        ):
-            return link["href"]
-
-    body = entry.get("summary") or ""
-
-    if entry.get("content"):
-        body += " " + entry["content"][0].get("value", "")
-
-    match = re.search(
-        r"""<img[^>]+(?:src|data-src)=["']([^"']+)""",
-        body,
-        re.I
-    )
-
-    return html.unescape(match.group(1)) if match else None
+def make_timestamp():
+    return datetime.now(timezone.utc).isoformat()
 
 
-def article_image(url):
+def parse_news_date(value):
 
+    if not value:
+        return None
+
+    value = str(value).strip()
+
+    if not value:
+        return None
+
+    # ISO date / datetime
     try:
-        response = requests.get(
-            url,
-            headers=UA,
-            timeout=25
+        dt = datetime.fromisoformat(
+            value.replace("Z", "+00:00")
         )
 
-        response.raise_for_status()
-        page = response.text
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=NEPAL_TZ)
 
-        patterns = [
-            r"""<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)""",
-            r"""<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image""",
-            r"""<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)""",
-        ]
+        return dt.astimezone(NEPAL_TZ).date()
 
-        for pattern in patterns:
+    except Exception:
+        pass
 
-            match = re.search(pattern, page, re.I)
-
-            if match:
-                return urljoin(
-                    url,
-                    html.unescape(match.group(1))
-                )
-
-        match = re.search(
-            r"""<img[^>]+(?:data-src|src)=["']([^"']+)""",
-            page,
-            re.I
-        )
-
-        if match:
-            return urljoin(
-                url,
-                html.unescape(match.group(1))
-            )
-
-    except Exception as ex:
-        logging.warning(
-            "Article image lookup failed: %s",
-            str(ex)[:120]
-        )
-
-    return None
-
-
-def download_photo(url):
-
-    if not url or not url.startswith("http"):
-        return None
-
+    # RSS date format
     try:
-        response = requests.get(
-            url,
-            headers=UA,
-            timeout=30
-        )
+        dt = parsedate_to_datetime(value)
 
-        response.raise_for_status()
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=NEPAL_TZ)
 
-        if len(response.content) > 15_000_000:
-            return None
+        return dt.astimezone(NEPAL_TZ).date()
 
-        image = Image.open(BytesIO(response.content))
-        image.load()
+    except Exception:
+        pass
 
-        if image.width < 480 or image.height < 270:
-            return None
+    # Other date formats
+    formats = [
+        "%Y-%m-%d",
+        "%Y/%m/%d",
+        "%d-%m-%Y",
+        "%d/%m/%Y"
+    ]
 
-        return image.convert("RGB")
-
-    except Exception as ex:
-        logging.warning(
-            "Photo rejected: %s",
-            str(ex)[:100]
-        )
-
-        return None
-
-
-# ==========================================
-# NEWS CLASSIFICATION
-# ==========================================
-
-def classify(title, summary):
-
-    text = (title + " " + summary).lower()
-
-    if any(word.lower() in text for word in SKIP):
-        return None
-
-    # Chitwan always gets first priority.
-    if any(word.lower() in text for word in CHITWAN):
-        return "chitwan"
-
-    if any(word.lower() in text for word in NEPAL_POL):
-        return "nepal_politics"
-
-    if any(word.lower() in text for word in INTL_POL):
-        return "international_politics"
-
-    if any(word.lower() in text for word in SPORTS):
-        return "sports"
-
-    return None
-
-
-# ==========================================
-# FETCH NEWS
-# ==========================================
-
-def fetch_items(now):
-
-    cutoff = now - timedelta(hours=MAX_AGE_HOURS)
-
-    items = []
-    seen_links = set()
-
-    for source, feed_url in FEEDS:
+    for fmt in formats:
 
         try:
-            response = requests.get(
-                feed_url,
-                headers=UA,
-                timeout=30
-            )
+            return datetime.strptime(
+                value[:10], fmt
+            ).date()
 
-            response.raise_for_status()
+        except Exception:
+            continue
 
-            parsed = feedparser.parse(response.content)
+    return None
 
-            count = 0
 
-            for entry in parsed.entries:
+def is_today_news(article):
 
-                title = clean(entry.get("title", ""))
-                link = entry.get("link", "").strip()
+    published = parse_news_date(
+        article.get("published", "")
+    )
 
-                if not title or not link:
-                    continue
+    today = nepal_today()
 
-                if link in seen_links:
-                    continue
+    if published is None:
 
-                if not link.startswith("http"):
-                    continue
+        print(
+            "REJECTED - DATE NOT FOUND:",
+            article.get("title", "")
+        )
 
-                ts = (
-                    entry.get("published_parsed")
-                    or entry.get("updated_parsed")
-                )
+        return False
 
-                if ts:
-                    published = datetime(
-                        *ts[:6],
-                        tzinfo=timezone.utc
-                    )
-                else:
-                    published = now - timedelta(hours=1)
+    if published != today:
 
-                if published > now + timedelta(minutes=10):
-                    continue
+        print(
+            "REJECTED - OLD NEWS:",
+            published,
+            article.get("title", "")
+        )
 
-                if published < cutoff:
-                    continue
+        return False
 
-                summary = clean(entry.get("summary", ""))
+    print(
+        "APPROVED TODAY:",
+        published,
+        article.get("title", "")
+    )
 
-                category = classify(title, summary)
-
-                if not category:
-                    continue
-
-                image_url = get_image_url(entry)
-
-                if not image_url:
-                    image_url = article_image(link)
-
-                photo = download_photo(image_url)
-
-                if photo is None:
-                    logging.info(
-                        "Skip no usable photo: %s",
-                        title
-                    )
-                    continue
-
-                key = hashlib.sha256(
-                    link.encode("utf-8")
-                ).hexdigest()[:20]
-
-                items.append({
-                    "id": key,
-                    "title": title,
-                    "summary": summary,
-                    "link": link,
-                    "source": source,
-                    "published": published,
-                    "category": category,
-                    "photo": photo
-                })
-
-                seen_links.add(link)
-                count += 1
-
-            logging.info(
-                "Feed %s: %d usable stories",
-                source,
-                count
-            )
-
-        except Exception as ex:
-
-            logging.error(
-                "Feed failed %s: %s",
-                source,
-                ex
-            )
-
-    return items
+    return True
 
 
 # ==========================================
-# DUPLICATE HISTORY
+# TEXT HELPERS
 # ==========================================
 
-def load_state():
+def clean_text(value):
+
+    if not value:
+        return ""
+
+    value = unescape(str(value))
+    value = re.sub(r"<[^>]+>", " ", value)
+    value = re.sub(r"\s+", " ", value)
+
+    return value.strip()
+
+
+def normalize_link(link):
+
+    if not link:
+        return ""
+
+    parsed = urlparse(link.strip())
+
+    if parsed.scheme not in ("http", "https"):
+        return ""
+
+    return (
+        parsed.scheme + "://" +
+        parsed.netloc.lower() +
+        parsed.path
+    ).rstrip("/")
+
+
+def contains_word(text, words):
+
+    text = (text or "").lower()
+
+    return any(
+        word.lower() in text
+        for word in words
+    )
+
+
+def is_excluded(article):
+
+    text = (
+        article.get("title", "") + " " +
+        article.get("description", "")
+    ).lower()
+
+    return contains_word(text, EXCLUDED_WORDS)
+
+
+def is_chitwan_news(article):
+
+    text = (
+        article.get("title", "") + " " +
+        article.get("description", "")
+    )
+
+    return contains_word(text, CHITWAN_WORDS)
+
+
+def classify_national(article):
+
+    text = (
+        article.get("title", "") + " " +
+        article.get("description", "")
+    )
+
+    if contains_word(text, SPORT_WORDS):
+        return "sports"
+
+    if contains_word(text, INTERNATIONAL_WORDS):
+        return "international"
+
+    return "national"
+
+
+# ==========================================
+# PUBLISHED HISTORY
+# ==========================================
+
+def load_published_links():
+
+    links = set()
+
+    if not os.path.exists(STATE_FILE):
+        return links
 
     try:
+
         with open(
             STATE_FILE,
             "r",
             encoding="utf-8"
-        ) as file:
-            data = json.load(file)
+        ) as f:
 
-    except FileNotFoundError:
-        return []
+            data = json.load(f)
 
-    except Exception as ex:
+        def collect(obj):
 
-        logging.warning(
-            "Could not read history: %s",
-            ex
+            if isinstance(obj, dict):
+
+                for key, value in obj.items():
+
+                    if (
+                        isinstance(key, str)
+                        and key.startswith("http")
+                    ):
+
+                        link = normalize_link(key)
+
+                        if link:
+                            links.add(link)
+
+                    if isinstance(value, str):
+
+                        if key.lower() in (
+                            "link", "url",
+                            "article_url",
+                            "news_url",
+                            "original_url"
+                        ):
+
+                            link = normalize_link(value)
+
+                            if link:
+                                links.add(link)
+
+                    collect(value)
+
+            elif isinstance(obj, list):
+
+                for item in obj:
+                    collect(item)
+
+        collect(data)
+
+        print(
+            "Published links loaded:",
+            len(links)
         )
 
-        return []
+    except Exception as exc:
 
-    if isinstance(data, dict):
-        data = data.get(
-            "published",
-            data.get("items", data.get("history", []))
-        )
+        print("History error:", exc)
 
-    if not isinstance(data, list):
-        return []
-
-    ids = []
-
-    for item in data:
-
-        if isinstance(item, str):
-
-            if item:
-                ids.append(item)
-
-        elif isinstance(item, dict):
-
-            story_id = item.get("id")
-            link = item.get("link") or item.get("url")
-
-            if story_id:
-                ids.append(str(story_id))
-
-            elif link:
-                ids.append(
-                    hashlib.sha256(
-                        str(link).encode("utf-8")
-                    ).hexdigest()[:20]
-                )
-
-    return list(dict.fromkeys(ids))[-1000:]
-
-
-def save_state(ids):
-
-    with open(
-        STATE_FILE,
-        "w",
-        encoding="utf-8"
-    ) as file:
-
-        json.dump(
-            ids[-1000:],
-            file,
-            ensure_ascii=False,
-            indent=2
-        )
+    return links
 
 
 # ==========================================
-# HEADLINE
+# HTML ARTICLE LINK PARSER
 # ==========================================
 
-def shorten_title(title, max_chars=78):
+class ArticleLinkParser(HTMLParser):
 
-    title = re.sub(
-        r"\s+",
-        " ",
-        title
-    ).strip(" ।|—-")
+    def __init__(self):
 
-    title = re.sub(
-        r"^(काठमाडौं|काठमाडौँ|चितवन|भरतपुर)[, ।:–-]+",
-        "",
-        title
-    )
+        super().__init__()
 
-    if len(title) <= max_chars:
-        return title
+        self.links = []
+        self.active = False
+        self.href = ""
+        self.text = ""
 
-    for separator in ("।", ":", "—", "–", ","):
+    def handle_starttag(self, tag, attrs):
 
-        part = title.split(separator, 1)[0].strip()
+        if tag.lower() == "a" and not self.active:
 
-        if 24 <= len(part) <= max_chars:
-            return part
+            attrs = dict(attrs)
 
-    return (
-        title[:max_chars]
-        .rsplit(" ", 1)[0]
-        .rstrip(" ,।")
-        + "…"
-    )
+            self.href = (
+                attrs.get("href")
+                or attrs.get("data-href")
+                or ""
+            )
 
+            if self.href:
 
-# ==========================================
-# ENGLISH HASHTAGS
-# ==========================================
+                self.active = True
+                self.text = ""
 
-def category_hashtag(category):
+    def handle_data(self, data):
 
-    tags = {
-        "chitwan":
-            "#Chitwan #ChitwanNews",
+        if self.active:
+            self.text += " " + data
 
-        "nepal_politics":
-            "#NepalPolitics #NepalNews",
+    def handle_endtag(self, tag):
 
-        "international_politics":
-            "#WorldPolitics #InternationalNews",
+        if tag.lower() == "a" and self.active:
 
-        "sports":
-            "#Sports #NepalSports"
-    }
+            title = clean_text(self.text)
 
-    return tags.get(
-        category,
-        "#NepalNews"
-    )
+            if title:
+
+                self.links.append({
+                    "href": self.href,
+                    "title": title
+                })
+
+            self.active = False
+            self.href = ""
+            self.text = ""
 
 
 # ==========================================
-# FACEBOOK PHOTO POST
+# ARTICLE PARAGRAPH PARSER
 # ==========================================
 
-def facebook_photo_post(image_path, caption):
+class ParagraphParser(HTMLParser):
 
-    if not FB_PAGE_ID or not FB_TOKEN:
+    def __init__(self):
 
-        raise RuntimeError(
-            "FB_PAGE_ID or FB_PAGE_TOKEN is missing."
-        )
+        super().__init__()
 
-    url = (
-        f"https://graph.facebook.com/"
-        f"{FB_VERSION}/{FB_PAGE_ID}/photos"
-    )
+        self.parts = []
+        self.current = ""
+        self.in_p = False
+        self.skip = 0
 
-    with open(image_path, "rb") as image_file:
+    def handle_starttag(self, tag, attrs):
 
-        response = requests.post(
-            url,
-            data={
-                "access_token": FB_TOKEN,
-                "caption": caption,
-                "published": "true"
-            },
-            files={
-                "source": image_file
-            },
-            timeout=180
-        )
+        tag = tag.lower()
 
-    logging.info(
-        "Facebook photo response: %s %s",
-        response.status_code,
-        response.text[:400]
-    )
+        if tag in (
+            "script", "style", "nav",
+            "footer", "header", "aside",
+            "noscript", "form"
+        ):
 
-    response.raise_for_status()
+            self.skip += 1
 
-    payload = response.json()
+        elif tag == "p" and not self.skip:
 
-    if not payload.get("id"):
-        raise RuntimeError(
-            "Facebook did not return a photo ID."
-        )
+            self.in_p = True
+            self.current = ""
 
-    return payload
+    def handle_data(self, data):
+
+        if self.in_p and not self.skip:
+            self.current += " " + data
+
+    def handle_endtag(self, tag):
+
+        tag = tag.lower()
+
+        if tag in (
+            "script", "style", "nav",
+            "footer", "header", "aside",
+            "noscript", "form"
+        ):
+
+            self.skip = max(0, self.skip - 1)
+
+        elif tag == "p" and self.in_p:
+
+            paragraph = clean_text(self.current)
+
+            if len(paragraph) > 35:
+                self.parts.append(paragraph)
+
+            self.in_p = False
+            self.current = ""
 
 
 # ==========================================
-# FIRST COMMENT - NEWS LINK ONLY
+# META DATA PARSER
 # ==========================================
 
-def facebook_first_comment(post_id, news_link):
+class ArticleMetaParser(HTMLParser):
 
-    if not post_id or not news_link:
-        raise RuntimeError(
-            "Post ID or news link missing."
-        )
+    def __init__(self):
 
-    url = (
-        f"https://graph.facebook.com/"
-        f"{FB_VERSION}/{post_id}/comments"
-    )
+        super().__init__()
 
-    response = requests.post(
+        self.image = ""
+        self.dates = []
+
+    def handle_starttag(self, tag, attrs):
+
+        attrs = dict(attrs)
+
+        if tag.lower() == "meta":
+
+            prop = (
+                attrs.get("property", "")
+                or attrs.get("name", "")
+                or attrs.get("itemprop", "")
+            ).lower()
+
+            content = attrs.get("content", "")
+
+            if not content:
+                return
+
+            if prop in (
+                "og:image",
+                "twitter:image"
+            ):
+
+                if content.startswith("http"):
+                    self.image = content
+
+            if prop in (
+                "article:published_time",
+                "datepublished",
+                "publishdate",
+                "pubdate",
+                "date",
+                "article:modified_time"
+            ):
+
+                self.dates.append(content)
+
+        if tag.lower() == "time":
+
+            value = attrs.get("datetime", "")
+
+            if value:
+                self.dates.append(value)
+
+
+# ==========================================
+# DOWNLOAD WEB PAGE
+# ==========================================
+
+def download_page(url):
+
+    request = urllib.request.Request(
         url,
-        data={
-            "access_token": FB_TOKEN,
-            "message": news_link
-        },
-        timeout=60
+        headers={
+            "User-Agent": (
+                "Mozilla/5.0 (Linux; Android 13) "
+                "AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36"
+            ),
+            "Accept-Language": "ne-NP,ne;q=0.9,en;q=0.8"
+        }
     )
 
-    logging.info(
-        "Facebook comment response: %s %s",
-        response.status_code,
-        response.text[:400]
-    )
+    with urllib.request.urlopen(
+        request,
+        timeout=REQUEST_TIMEOUT
+    ) as response:
 
-    response.raise_for_status()
-
-    result = response.json()
-
-    if not result.get("id"):
-        raise RuntimeError(
-            "Facebook did not confirm comment ID."
+        return response.read().decode(
+            "utf-8",
+            errors="replace"
         )
 
-    return result["id"]
-
 
 # ==========================================
-# SELECT THREE NEWS
+# IMAGE CHECK
 # ==========================================
 
-def choose_three(items, published_ids):
+def valid_news_image(url):
 
-    fresh = [
-        item for item in items
-        if item["id"] not in published_ids
+    if not url or not url.startswith("http"):
+        return False
+
+    bad_words = [
+        "logo", "favicon", "placeholder",
+        "default", "avatar", "banner",
+        "site-icon", "no-image"
     ]
 
-    order = {
-        "chitwan": 0,
-        "nepal_politics": 1,
-        "international_politics": 2,
-        "sports": 3
-    }
+    if contains_word(url, bad_words):
+        return False
 
-    fresh.sort(
-        key=lambda item: (
-            order.get(item["category"], 9),
-            -item["published"].timestamp()
-        )
-    )
-
-    chosen = []
-    counts = {}
-
-    # Avoid more than two stories from the same category
-    # when other categories have available stories.
-
-    for item in fresh:
-
-        category = item["category"]
-
-        if counts.get(category, 0) >= 2:
-            continue
-
-        chosen.append(item)
-
-        counts[category] = (
-            counts.get(category, 0) + 1
-        )
-
-        if len(chosen) >= MAX_POSTS:
-            break
-
-    return chosen
+    return True
 
 
 # ==========================================
-# MAIN AUTOMATION
+# ARTICLE DATE EXTRACTION
+# ==========================================
+
+def extract_article_date(html, parser):
+
+    # First check meta and time tags
+    for candidate in parser.dates:
+
+        if parse_news_date(candidate):
+            return candidate
+
+    # Check JSON-LD datePublished
+    patterns = [
+        r'"datePublished"\s*:\s*"([^"]+)"',
+        r'"dateCreated"\s*:\s*"([^"]+)"',
+        r'"published_time"\s*:\s*"([^"]+)"'
+    ]
+
+    for pattern in patterns:
+
+        matches = re.findall(
+            pattern, html, re.I
+        )
+
+        for candidate in matches:
+
+            if parse_news_date(candidate):
+                return candidate
+
+    return ""
+
+
+# ==========================================
+# FULL ARTICLE DETAILS AND IMAGE
+# ==========================================
+
+def read_article(url):
+
+    try:
+
+        html = download_page(url)
+
+        paragraph_parser = ParagraphParser()
+        paragraph_parser.feed(html)
+
+        meta_parser = ArticleMetaParser()
+        meta_parser.feed(html)
+
+        detail = " ".join(
+            paragraph_parser.parts
+        )[:5000]
+
+        image = meta_parser.image
+
+        if not valid_news_image(image):
+            image = ""
+
+        published = extract_article_date(
+            html,
+            meta_parser
+        )
+
+        return detail, image, published
+
+    except Exception as exc:
+
+        print(
+            "Article detail error:",
+            exc
+        )
+
+        return "", "", ""
+
+
+# ==========================================
+# WEBSITE ARTICLE COLLECTOR
+# ==========================================
+
+def fetch_website(
+    source,
+    page_url,
+    allowed_domain,
+    category,
+    published_links,
+    limit=30,
+    chitwan_only=False
+):
+
+    print("Fetching:", source, page_url)
+
+    try:
+
+        html = download_page(page_url)
+
+        parser = ArticleLinkParser()
+        parser.feed(html)
+
+        results = []
+        seen = set()
+
+        blocked = {
+            "category", "categories", "tag",
+            "author", "page", "search",
+            "contact", "about", "privacy",
+            "wp-content", "wp-admin",
+            "login", "register", "feed",
+            "comment", "sports", "international",
+            "national", "video"
+        }
+
+        for item in parser.links:
+
+            title = clean_text(item["title"])
+
+            if len(title) < 15:
+                continue
+
+            link = urljoin(
+                page_url,
+                item["href"]
+            )
+
+            parsed = urlparse(link)
+            domain = parsed.netloc.lower()
+
+            if not (
+                domain == allowed_domain
+                or domain.endswith("." + allowed_domain)
+            ):
+                continue
+
+            path = parsed.path.strip("/")
+
+            if not path:
+                continue
+
+            parts = [
+                p.lower()
+                for p in path.split("/")
+                if p
+            ]
+
+            if any(
+                part in blocked
+                for part in parts
+            ):
+                continue
+
+            link = normalize_link(link)
+
+            if not link:
+                continue
+
+            if link in seen or link in published_links:
+                continue
+
+            article = {
+                "source": source,
+                "category": category,
+                "title": title,
+                "description": title,
+                "link": link,
+                "image_url": "",
+                "published": "",
+                "collected_at": make_timestamp()
+            }
+
+            if is_excluded(article):
+                continue
+
+            if chitwan_only and not is_chitwan_news(article):
+                continue
+
+            seen.add(link)
+            results.append(article)
+
+            if len(results) >= limit:
+                break
+
+        print(
+            source,
+            "articles:",
+            len(results)
+        )
+
+        return results
+
+    except Exception as exc:
+
+        print(
+            source,
+            "error:",
+            exc
+        )
+
+        return []
+
+
+# ==========================================
+# NARAYANI ONLINE - CHITWAN ONLY
+# ==========================================
+
+def fetch_narayani(published_links):
+
+    articles = fetch_website(
+        source="Narayani Online",
+        page_url=NARAYANI_URL,
+        allowed_domain="narayanionline.com",
+        category="chitwan",
+        published_links=published_links,
+        limit=MAX_SOURCE_ARTICLES,
+        chitwan_only=True
+    )
+
+    results = []
+
+    for article in articles:
+
+        if is_chitwan_news(article):
+            results.append(article)
+
+    print(
+        "Narayani Chitwan news:",
+        len(results)
+    )
+
+    return results
+
+
+# ==========================================
+# RSS HELPERS
+# ==========================================
+
+def child_text(item, names):
+
+    for child in item.iter():
+
+        tag = child.tag.split("}")[-1].lower()
+
+        if tag in names and child.text:
+
+            value = clean_text(child.text)
+
+            if value:
+                return value
+
+    return ""
+
+
+def get_rss_link(item, feed_url):
+
+    for child in item.iter():
+
+        if child.tag.split("}")[-1].lower() == "link":
+
+            link = (
+                child.attrib.get("href")
+                or child.text
+                or ""
+            ).strip()
+
+            if link:
+                return urljoin(feed_url, link)
+
+    return ""
+
+
+def get_rss_description(item):
+
+    values = []
+
+    for child in item.iter():
+
+        tag = child.tag.split("}")[-1].lower()
+
+        if tag in (
+            "encoded", "description",
+            "summary", "content"
+        ) and child.text:
+
+            value = clean_text(child.text)
+
+            if value and value not in values:
+                values.append(value)
+
+    return max(
+        values,
+        key=len
+    ) if values else ""
+
+
+def get_rss_image(item, raw_description):
+
+    for child in item.iter():
+
+        tag = child.tag.split("}")[-1].lower()
+
+        if tag in (
+            "content", "thumbnail", "enclosure"
+        ):
+
+            image = child.attrib.get("url", "")
+            media_type = child.attrib.get("type", "")
+
+            if (
+                image.startswith("http")
+                and (
+                    tag != "enclosure"
+                    or not media_type
+                    or media_type.startswith("image")
+                )
+                and valid_news_image(image)
+            ):
+
+                return image
+
+    match = re.search(
+        r"""<img[^>]+src=["'](https?://[^"']+)""",
+        raw_description or "",
+        re.I
+    )
+
+    if match:
+        return match.group(1)
+
+    return ""
+
+
+# ==========================================
+# ONLINEKHABAR RSS
+# ==========================================
+
+def fetch_onlinekhabar(published_links):
+
+    print("Fetching Onlinekhabar RSS")
+
+    results = []
+
+    try:
+
+        request = urllib.request.Request(
+            ONLINEKHABAR_RSS,
+            headers={
+                "User-Agent": "Mozilla/5.0 NewsAutomation"
+            }
+        )
+
+        with urllib.request.urlopen(
+            request,
+            timeout=REQUEST_TIMEOUT
+        ) as response:
+
+            root = ET.fromstring(
+                response.read()
+            )
+
+        seen = set()
+
+        for item in root.iter():
+
+            if item.tag.split("}")[-1].lower() not in (
+                "item", "entry"
+            ):
+                continue
+
+            title = child_text(
+                item,
+                ["title"]
+            )
+
+            link = get_rss_link(
+                item,
+                ONLINEKHABAR_RSS
+            )
+
+            if not title or not link:
+                continue
+
+            link = normalize_link(link)
+
+            if not link:
+                continue
+
+            if link in seen or link in published_links:
+                continue
+
+            description = get_rss_description(item)
+
+            article = {
+                "source": "Onlinekhabar",
+                "category": "national",
+                "title": title,
+                "description": description or title,
+                "link": link,
+                "image_url": get_rss_image(
+                    item,
+                    description
+                ),
+                "published": child_text(
+                    item,
+                    [
+                        "pubdate",
+                        "published",
+                        "updated",
+                        "date"
+                    ]
+                ),
+                "collected_at": make_timestamp()
+            }
+
+            if is_excluded(article):
+                continue
+
+            article["category"] = classify_national(
+                article
+            )
+
+            seen.add(link)
+            results.append(article)
+
+            if len(results) >= MAX_SOURCE_ARTICLES:
+                break
+
+        print(
+            "Onlinekhabar RSS articles:",
+            len(results)
+        )
+
+    except Exception as exc:
+
+        print(
+            "Onlinekhabar RSS error:",
+            exc
+        )
+
+    # Homepage fallback
+    if len(results) < 10:
+
+        extra = fetch_website(
+            source="Onlinekhabar",
+            page_url=ONLINEKHABAR_URL,
+            allowed_domain="onlinekhabar.com",
+            category="national",
+            published_links=published_links,
+            limit=MAX_SOURCE_ARTICLES
+        )
+
+        existing = {
+            a["link"] for a in results
+        }
+
+        for article in extra:
+
+            if article["link"] not in existing:
+
+                article["category"] = classify_national(
+                    article
+                )
+
+                results.append(article)
+                existing.add(article["link"])
+
+    return results
+
+
+# ==========================================
+# RATOPATI
+# NATIONAL / INTERNATIONAL / SPORTS
+# ==========================================
+
+def fetch_ratopati(published_links):
+
+    results = []
+    seen = set()
+
+    pages = [
+        (
+            RATOPATI_URL,
+            "national"
+        ),
+        (
+            RATOPATI_SPORTS_URL,
+            "sports"
+        ),
+        (
+            RATOPATI_WORLD_URL,
+            "international"
+        )
+    ]
+
+    for page_url, page_category in pages:
+
+        articles = fetch_website(
+            source="Ratopati",
+            page_url=page_url,
+            allowed_domain="ratopati.com",
+            category=page_category,
+            published_links=published_links,
+            limit=MAX_SOURCE_ARTICLES
+        )
+
+        for article in articles:
+
+            if article["link"] in seen:
+                continue
+
+            if is_excluded(article):
+                continue
+
+            if page_category == "sports":
+
+                article["category"] = "sports"
+
+            elif page_category == "international":
+
+                article["category"] = "international"
+
+            else:
+
+                article["category"] = classify_national(
+                    article
+                )
+
+            seen.add(article["link"])
+            results.append(article)
+
+        time.sleep(1)
+
+    print(
+        "Ratopati total articles:",
+        len(results)
+    )
+
+    return results
+
+
+# ==========================================
+# REMOVE DUPLICATES
+# ==========================================
+
+def remove_duplicates(articles):
+
+    output = []
+    seen = set()
+
+    for article in articles:
+
+        link = normalize_link(
+            article.get("link", "")
+        )
+
+        if not link or link in seen:
+            continue
+
+        article["link"] = link
+
+        seen.add(link)
+        output.append(article)
+
+    return output
+
+
+# ==========================================
+# SELECT 1 CHITWAN + 4 OTHER NEWS
+# ==========================================
+
+def select_news(all_articles):
+
+    articles = remove_duplicates(
+        all_articles
+    )
+
+    local_news = [
+        a for a in articles
+        if (
+            a["source"] == "Narayani Online"
+            and a["category"] == "chitwan"
+            and is_chitwan_news(a)
+        )
+    ]
+
+    online_news = [
+        a for a in articles
+        if a["source"] == "Onlinekhabar"
+    ]
+
+    rato_news = [
+        a for a in articles
+        if a["source"] == "Ratopati"
+    ]
+
+    selected = []
+
+    # One Chitwan news first
+    if local_news:
+        selected.append(local_news[0])
+
+    # Four national / international / sports
+    # Alternate Onlinekhabar and Ratopati
+
+    while len(selected) < MAX_NEWS:
+
+        added = False
+
+        for source_list in (
+            online_news,
+            rato_news
+        ):
+
+            if len(selected) >= MAX_NEWS:
+                break
+
+            for article in source_list:
+
+                if article not in selected:
+
+                    selected.append(article)
+                    added = True
+                    break
+
+        if not added:
+            break
+
+    return selected[:MAX_NEWS]
+
+
+# ==========================================
+# MAIN
 # ==========================================
 
 def main():
 
-    now = datetime.now(timezone.utc)
+    print("====================================")
+    print("I LOVE CHITWAN NEWS AUTOMATION")
+    print("TODAY'S NEWS ONLY")
+    print("====================================")
 
-    now_npt = now.astimezone(NPT)
-
-    logging.info(
-        "Hamro Chitwan News Card Run: %s NPT",
-        now_npt.strftime("%Y-%m-%d %H:%M")
+    print(
+        "NEPAL TODAY:",
+        nepal_today()
     )
 
-    state = load_state()
-    used = set(state)
+    published_links = load_published_links()
 
-    items = fetch_items(now)
+    all_articles = []
+    failed = []
 
-    logging.info(
-        "Photo-backed eligible news: %d",
-        len(items)
+    # 1. NARAYANI ONLINE
+    narayani = fetch_narayani(
+        published_links
     )
 
-    chosen = choose_three(items, used)
-
-    if not chosen:
-
-        logging.warning(
-            "No fresh photo-backed stories. Nothing posted."
+    if narayani:
+        all_articles.extend(narayani)
+    else:
+        failed.append(
+            "Narayani Online - Chitwan"
         )
 
-        return
+    time.sleep(1)
 
-    newly_published = []
+    # 2. ONLINEKHABAR
+    online = fetch_onlinekhabar(
+        published_links
+    )
 
-    for number, item in enumerate(chosen, 1):
-
-        safe_title = shorten_title(item["title"])
-
-        output = os.path.join(
-            WORK,
-            f"card_{number}_{item['id']}.png"
+    if online:
+        all_articles.extend(online)
+    else:
+        failed.append(
+            "Onlinekhabar"
         )
 
-        try:
+    time.sleep(1)
 
-            # Existing image design remains unchanged.
-            make_card(
-                safe_title,
-                item["photo"],
-                output
-            )
-
-            hashtags = category_hashtag(
-                item["category"]
-            )
-
-            # NO NEWS URL IN FACEBOOK POST CAPTION.
-            caption = (
-                f"{safe_title}\n\n"
-                f"#HamroChitwan #ILoveChitwan "
-                f"{hashtags}"
-            )
-
-            if NO_POST:
-
-                logging.info(
-                    "NO_POST=1; generated %s, not uploaded",
-                    output
-                )
-
-                continue
-
-            # Publish photo first.
-            result = facebook_photo_post(
-                output,
-                caption
-            )
-
-            logging.info(
-                "PHOTO SUCCESS: %s",
-                result.get("id")
-            )
-
-            # Use the feed post ID when available.
-            post_id = (
-                result.get("post_id")
-                or result.get("id")
-            )
-
-            # Put actual news URL in first comment only.
-            try:
-
-                comment_id = facebook_first_comment(
-                    post_id,
-                    item["link"]
-                )
-
-                logging.info(
-                    "NEWS LINK COMMENT SUCCESS: %s",
-                    comment_id
-                )
-
-            except Exception as ex:
-
-                logging.error(
-                    "PHOTO POST SUCCESS BUT COMMENT FAILED: %s",
-                    ex
-                )
-
-            # Prevent duplicate photo posts on next run.
-            newly_published.append(item["id"])
-
-            logging.info(
-                "POST SUCCESS %d/%d: %s",
-                number,
-                len(chosen),
-                safe_title
-            )
-
-            time.sleep(3)
-
-        except Exception as ex:
-
-            logging.exception(
-                "POST FAILED: %s | %s",
-                safe_title,
-                ex
-            )
-
-    save_state(
-        state + newly_published
+    # 3. RATOPATI
+    ratopati = fetch_ratopati(
+        published_links
     )
 
-    logging.info(
-        "Run completed. New published stories: %d",
-        len(newly_published)
+    if ratopati:
+        all_articles.extend(ratopati)
+    else:
+        failed.append(
+            "Ratopati"
+        )
+
+    print("------------------------------------")
+    print(
+        "TOTAL COLLECTED:",
+        len(all_articles)
     )
+
+    if not all_articles:
+
+        raise RuntimeError(
+            "No news received. "
+            "Old news.json was not changed."
+        )
+
+    # ======================================
+    # VERIFY EVERY ARTICLE'S PUBLICATION DATE
+    # ======================================
+
+    today_articles = []
+
+    print("------------------------------------")
+    print("VERIFYING PUBLICATION DATES")
+    print("------------------------------------")
+
+    for article in all_articles:
+
+        detail, image_url, page_date = read_article(
+            article["link"]
+        )
+
+        # Prefer actual article page date.
+        # RSS date is fallback.
+
+        published = (
+            page_date
+            or article.get("published", "")
+        )
+
+        article["published"] = published
+
+        # Strict today's news check
+        if not is_today_news(article):
+            continue
+
+        if detail and len(detail) > len(
+            article.get("description", "")
+        ):
+
+            article["description"] = detail
+
+        # Real article photo first
+        if image_url:
+            article["image_url"] = image_url
+
+        # Backup photo if no real photo
+        if not valid_news_image(
+            article.get("image_url", "")
+        ):
+
+            article["image_url"] = FALLBACK_IMAGE_URL
+
+        article["fallback_image"] = (
+            FALLBACK_IMAGE_URL
+        )
+
+        article["description"] = (
+            article.get("description")
+            or article["title"]
+        )[:5000]
+
+        today_articles.append(article)
+
+        print(
+            "TODAY VERIFIED:",
+            article["source"],
+            article["title"]
+        )
+
+        time.sleep(0.5)
+
+    print("------------------------------------")
+    print(
+        "TODAY VERIFIED ARTICLES:",
+        len(today_articles)
+    )
+
+    # ======================================
+    # SELECT NEWS
+    # ======================================
+
+    selected = select_news(
+        today_articles
+    )
+
+    if not selected:
+
+        raise RuntimeError(
+            "No verified news published today. "
+            "Old news.json was not changed."
+        )
+
+    print(
+        "FINAL SELECTED NEWS:",
+        len(selected)
+    )
+
+    # Final date safety check
+    for article in selected:
+
+        if not is_today_news(article):
+
+            raise RuntimeError(
+                "Date verification failed. "
+                "News file was not updated."
+            )
+
+    # ======================================
+    # CREATE OUTPUT JSON
+    # ======================================
+
+    output = {
+
+        "updated_at": make_timestamp(),
+
+        "nepal_date": str(
+            nepal_today()
+        ),
+
+        "total_news": len(selected),
+
+        "chitwan_news": sum(
+            1 for a in selected
+            if a["category"] == "chitwan"
+        ),
+
+        "national_news": sum(
+            1 for a in selected
+            if a["category"] in (
+                "national",
+                "international",
+                "sports"
+            )
+        ),
+
+        "failed_sources": failed,
+
+        "articles": selected
+    }
+
+    # ======================================
+    # SAFE JSON SAVE
+    # ======================================
+
+    temp_file = OUTPUT_FILE + ".tmp"
+
+    with open(
+        temp_file,
+        "w",
+        encoding="utf-8"
+    ) as f:
+
+        json.dump(
+            output,
+            f,
+            ensure_ascii=False,
+            indent=2
+        )
+
+    os.replace(
+        temp_file,
+        OUTPUT_FILE
+    )
+
+    print("------------------------------------")
+    print("NEWS COLLECTION SUCCESSFUL")
+    print("------------------------------------")
+
+    print(
+        "NEPAL DATE:",
+        output["nepal_date"]
+    )
+
+    print(
+        "TOTAL:",
+        output["total_news"]
+    )
+
+    print(
+        "CHITWAN:",
+        output["chitwan_news"]
+    )
+
+    print(
+        "NATIONAL / INTERNATIONAL / SPORTS:",
+        output["national_news"]
+    )
+
+    print(
+        "FAILED SOURCES:",
+        failed
+    )
+
+    print("------------------------------------")
 
 
 if __name__ == "__main__":
+
     main()
