@@ -43,7 +43,10 @@ def ensure_fonts():
 
 
 def font(weight, size):
-    path = os.path.join(FONT_DIR, f"Mukta-{weight}.ttf")
+    path = os.path.join(
+        FONT_DIR,
+        f"Mukta-{weight}.ttf"
+    )
 
     try:
         return ImageFont.truetype(path, size)
@@ -74,10 +77,11 @@ def nepali_date():
 
 def cover(im, size):
     """
-    Slightly zoom and crop the outer edges of the photo.
-    Edge logos/text may be trimmed, but central watermarks
-    cannot be reliably removed by cropping.
+    Slight zoom and crop of outer photo edges.
+    This may trim edge logos/text, but cannot reliably
+    remove watermarks in the middle of a photo.
     """
+
     im = im.convert("RGB")
 
     w, h = im.size
@@ -97,6 +101,7 @@ def cover(im, size):
 
 def wrap_text(draw, text, fnt, max_width):
     words = (text or "").split()
+
     lines = []
     line = ""
 
@@ -173,7 +178,11 @@ def draw_date(draw):
         fill=RED
     )
 
-    draw_calendar(draw, 55, 63)
+    draw_calendar(
+        draw,
+        55,
+        63
+    )
 
     draw.text(
         (110, 48),
@@ -191,10 +200,11 @@ def draw_curved_divider(draw):
     for x in range(0, S + 1, 6):
         n = (x - S / 2) / (S / 2)
 
-        # Gentle curved edge.
         y = 1000 + 48 * (1 - n * n)
 
-        curve.append((x, int(y)))
+        curve.append(
+            (x, int(y))
+        )
 
     panel = curve + [
         (S, S),
@@ -206,7 +216,6 @@ def draw_curved_divider(draw):
         fill=NAVY
     )
 
-    # Red curved separator.
     draw.line(
         curve,
         fill=RED,
@@ -299,95 +308,124 @@ def fit_font(draw, text, weight, max_size, min_size, max_width):
     return font(weight, min_size)
 
 
-def draw_centered(draw, text, y, fnt, color):
-    width = draw.textlength(
-        text,
-        font=fnt
-    )
-
-    x = (S - width) / 2
-
-    draw.text(
-        (x + 2, y + 2),
-        text,
-        font=fnt,
-        fill=(90, 0, 0)
-    )
-
-    draw.text(
-        (x, y),
-        text,
-        font=fnt,
-        fill=color
-    )
-
-
 def draw_footer(draw):
-    # Red footer background.
+    """
+    Footer layout:
+    पूरा समाचार कमेन्टमा | Facebook icon + ilovechitwan |
+    सधै खबर, सत्य खबर
+    """
+
     draw.rectangle(
         (0, 1400, S, S),
         fill=RED
     )
 
-    # All footer content centered.
-    # Line 1: Facebook page and hashtag.
-    line1 = "ilovechitwan  |  #ilovechitwan"
+    text1 = "पूरा समाचार कमेन्टमा"
+    text2 = "ilovechitwan"
+    text3 = "सधै खबर, सत्य खबर"
 
-    f1 = fit_font(
-        draw,
-        line1,
-        "Bold",
-        42,
-        32,
-        1400
+    f1 = font("Bold", 43)
+    f2 = font("ExtraBold", 47)
+    f3 = font("ExtraBold", 45)
+
+    fb_size = 56
+    gap = 22
+
+    separator = "|"
+    sep_font = font("Bold", 42)
+
+    def measure():
+        w1 = draw.textlength(text1, font=f1)
+        w2 = draw.textlength(text2, font=f2)
+        w3 = draw.textlength(text3, font=f3)
+        ws = draw.textlength(separator, font=sep_font)
+
+        total = (
+            w1 + gap + ws + gap
+            + fb_size + 10 + w2 + gap
+            + ws + gap + w3
+        )
+
+        return w1, w2, w3, ws, total
+
+    w1, w2, w3, ws, total = measure()
+
+    while total > S - 70:
+        f1 = font("Bold", max(30, f1.size - 2))
+        f2 = font("ExtraBold", max(32, f2.size - 2))
+        f3 = font("ExtraBold", max(32, f3.size - 2))
+
+        w1, w2, w3, ws, total = measure()
+
+    x = (S - total) / 2
+    y = 1450
+
+    # First: पूरा समाचार कमेन्टमा
+    draw.text(
+        (x, y + 5),
+        text1,
+        font=f1,
+        fill=WHITE
     )
 
-    draw_centered(
-        draw,
-        line1,
-        1402,
-        f1,
-        WHITE
+    x += w1 + gap
+
+    # First separator
+    draw.text(
+        (x, y + 5),
+        separator,
+        font=sep_font,
+        fill=WHITE
     )
 
-    # Line 2: Main slogan.
-    line2 = "सधै खबर, सत्य खबर"
+    x += ws + gap
 
-    f2 = fit_font(
-        draw,
-        line2,
-        "ExtraBold",
-        53,
-        38,
-        1400
+    # Facebook icon
+    draw.ellipse(
+        (
+            x,
+            y - 5,
+            x + fb_size,
+            y + fb_size - 5
+        ),
+        fill=(24, 119, 242)
     )
 
-    draw_centered(
-        draw,
-        line2,
-        1445,
-        f2,
-        YELLOW
+    draw.text(
+        (x + 16, y - 13),
+        "f",
+        font=font("ExtraBold", 62),
+        fill=WHITE
     )
 
-    # Line 3: Comment instruction.
-    line3 = "पूरा समाचार कमेन्टमा"
+    x += fb_size + 10
 
-    f3 = fit_font(
-        draw,
-        line3,
-        "Bold",
-        39,
-        30,
-        1400
+    # Facebook page name
+    draw.text(
+        (x, y + 2),
+        text2,
+        font=f2,
+        fill=WHITE
     )
 
-    draw_centered(
-        draw,
-        line3,
-        1490,
-        f3,
-        WHITE
+    x += w2 + gap
+
+    # Second separator
+    draw.text(
+        (x, y + 5),
+        separator,
+        font=sep_font,
+        fill=WHITE
+    )
+
+    x += ws + gap
+
+    # Third: slogan
+    draw.text(
+        (x, y + 5),
+        text3,
+        font=f3,
+        fill=YELLOW
     )
 
 
@@ -408,7 +446,7 @@ def make_card(title, photo, out):
         NAVY
     )
 
-    # News photo.
+    # News photo
     card.paste(
         cover(photo, (S, PHOTO_H)),
         (0, 0)
@@ -416,19 +454,19 @@ def make_card(title, photo, out):
 
     draw = ImageDraw.Draw(card)
 
-    # Nepali date.
+    # Nepali date
     draw_date(draw)
 
-    # Curved photo/headline divider.
+    # Curved photo/headline divider
     draw_curved_divider(draw)
 
-    # News headline.
+    # News headline
     draw_headline(draw, title)
 
-    # Centered footer branding.
+    # Footer
     draw_footer(draw)
 
-    # Save image.
+    # Save image
     os.makedirs(
         os.path.dirname(out) or ".",
         exist_ok=True
